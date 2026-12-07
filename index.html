@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+  // ===== Organization name shown in the header. Change it here. =====
+  const ORG_NAME = "Example Cancer Center";
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network requests: the page may not fetch, post or open connections. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+<title>Infusion peak-shift simulator</title>
+<style>
+  /* ---------- Colors used everywhere ---------- */
+  :root {
+    --accent: #1f5fa8;      /* the one accent color; also "after" */
+    --after: #1f5fa8;
+    --before: #8a9099;      /* "before" gray */
+    --cap: #c62828;         /* capacity and over-capacity red */
+    --text: #1d2228;
+    --muted: #59616b;
+    --line: #dde1e6;
+    --soft: #f4f6f8;
+    --warn-bg: #fdecea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--text); font-size: 15px; line-height: 1.45;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  h1 { font-size: 24px; margin: 0; font-weight: 650; }
+  h2 { font-size: 19px; margin: 0 0 4px; font-weight: 650; }
+  h3 { font-size: 16px; margin: 0 0 6px; font-weight: 650; }
+  p { margin: 0 0 8px; }
+  button { font: inherit; font-size: 14px; border: 1px solid #b9c0c8; background: #fff; color: var(--text);
+    border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #184d88; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, .info:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  select, input[type=number] { font: inherit; font-size: 14px; padding: 5px 6px; border: 1px solid #b9c0c8;
+    border-radius: 5px; background: #fff; color: var(--text); }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Header ---------- */
+  header { border-bottom: 1px solid var(--line); padding: 12px 24px 14px; }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .org { font-weight: 650; font-size: 16px; }
+  .org-sub { color: var(--muted); font-size: 14px; margin-left: 8px; }
+  .head-actions { display: flex; align-items: center; gap: 8px; }
+  .local-note { font-size: 14px; color: var(--muted); max-width: 220px; line-height: 1.25; }
+  .title-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
+  .badge { font-size: 14px; padding: 4px 10px; border-radius: 14px; background: var(--soft);
+    border: 1px solid var(--line); color: var(--muted); }
+  .badge.user { background: #e9f0f9; border-color: #bcd0ea; color: #184d88; }
+  .menu { position: relative; }
+  .menu summary { list-style: none; font-size: 14px; border: 1px solid #b9c0c8; border-radius: 6px;
+    padding: 7px 12px; cursor: pointer; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu[open] summary { border-color: var(--accent); color: var(--accent); }
+  .menu-list { position: absolute; right: 0; top: 40px; background: #fff; border: 1px solid var(--line);
+    border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 6px; z-index: 30; width: 330px; }
+  .menu-list button { display: block; width: 100%; text-align: left; border: none; padding: 7px 8px; }
+  .menu-list button:hover { background: var(--soft); }
+
+  /* ---------- Load panel ---------- */
+  .load-panel { border-bottom: 1px solid var(--line); background: var(--soft); padding: 16px 24px; }
+  .load-panel[hidden] { display: none; }
+  .file-card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 8px 0; }
+  .file-card pre { font-size: 14px; background: var(--soft); padding: 6px 8px; margin: 6px 0 0;
+    white-space: pre; overflow-x: auto; max-height: 90px; }
+  .error-list { color: var(--cap); margin: 6px 0 0; padding-left: 20px; }
+  .ok { color: #1d6b34; }
+
+  /* ---------- Page layout ---------- */
+  .layout { display: grid; grid-template-columns: 350px minmax(0, 1fr); min-width: 1240px; }
+  aside { border-right: 1px solid var(--line); padding: 12px 16px 40px; position: sticky; top: 0;
+    height: 100vh; overflow-y: auto; background: #fff; }
+  main { padding: 16px 24px 60px; min-width: 0; }
+
+  /* ---------- Left panel controls ---------- */
+  details.group { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  details.group > summary { font-weight: 650; cursor: pointer; padding: 4px 0; font-size: 15px; }
+  .ctl { margin: 10px 0 12px; }
+  .ctl-label { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 4px; }
+  .ctl-label .val { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ctl select { width: 100%; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+  .ctl input[type=number] { width: 120px; }
+  .pair { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .pair select { width: auto; flex: 1; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0; }
+  .check input { width: 17px; height: 17px; accent-color: var(--accent); }
+  .ctl-error { color: var(--cap); font-size: 14px; margin-top: 3px; }
+  .info { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+    border-radius: 50%; border: 1px solid #9aa3ad; color: var(--muted); font-size: 14px; font-weight: 700;
+    font-style: normal; cursor: help; flex: none; user-select: none; }
+  .info:hover { border-color: var(--accent); color: var(--accent); }
+  #tip { position: fixed; z-index: 100; max-width: 340px; background: #22272e; color: #fff; font-size: 14px;
+    line-height: 1.4; padding: 8px 10px; border-radius: 6px; pointer-events: none; display: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  #tip .tip-line { white-space: nowrap; }
+
+  /* ---------- Main area ---------- */
+  .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .toolbar button { padding: 7px 10px; white-space: nowrap; }
+  .toolbar .label { font-size: 14px; color: var(--muted); margin-right: 2px; }
+  .toolbar .spacer { flex: 1; }
+  .warnings { margin: 0 0 12px; }
+  .warning { background: var(--warn-bg); border-left: 4px solid var(--cap); padding: 8px 12px; margin: 6px 0;
+    font-size: 14px; border-radius: 0 4px 4px 0; }
+  .notice { background: var(--soft); border-left: 4px solid var(--before); padding: 8px 12px; margin: 6px 0;
+    font-size: 14px; border-radius: 0 4px 4px 0; }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; }
+  .card.alert { border-color: var(--cap); }
+  .card-label { font-size: 14px; color: var(--muted); min-height: 40px; }
+  .card-value { font-size: 22px; font-weight: 650; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .card-value .b { color: var(--before); }
+  .card-value .arrow { color: var(--muted); font-weight: 400; margin: 0 6px; }
+  .card-value .a { color: var(--after); }
+  .card-unit { display: block; font-size: 14px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+  .card-value { white-space: nowrap; }
+  .card-note { font-size: 14px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 14px; color: var(--cap); font-weight: 600; }
+  section.block { border-top: 1px solid var(--line); padding: 18px 0 8px; margin-top: 14px; }
+  .block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin: 4px 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; }
+  .sw.box { height: 14px; width: 18px; border: none; border-radius: 2px; }
+  .chart { width: 100%; }
+  .chart svg { display: block; }
+  .chart text { font-size: 14px; fill: var(--muted); }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  table.data { border-collapse: collapse; font-size: 14px; width: 100%; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.data th { font-weight: 600; color: var(--muted); }
+  table.data td.num, table.data th.num { text-align: right; }
+  table.data tr.total td { font-weight: 600; }
+  .explain ol { padding-left: 22px; margin: 6px 0; }
+  .explain li { margin: 6px 0; }
+  .worked { background: var(--soft); border-radius: 8px; padding: 12px 16px; margin-top: 10px; }
+  .worked.flash { outline: 2px solid var(--accent); }
+  .worked ol { margin: 6px 0 0; }
+  .formula { font-variant-numeric: tabular-nums; }
+  footer { font-size: 14px; color: var(--muted); padding: 16px 0 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-row">
+    <div><span class="org" id="orgName"></span><span class="org-sub">Illustrative scenario tool</span></div>
+    <div class="head-actions">
+      <span class="local-note">Files you load stay on this computer. Nothing is uploaded.</span>
+      <button id="btnLoad" type="button">Load your data</button>
+      <details class="menu" id="sampleMenu">
+        <summary>Download sample CSVs</summary>
+        <div class="menu-list" id="sampleMenuList"></div>
+      </details>
+      <button id="btnReset" type="button" title="Put every input back to its default">Reset</button>
+    </div>
+  </div>
+  <div class="title-row">
+    <h1>Infusion peak-shift simulator</h1>
+    <span class="badge" id="dataBadge"></span>
+  </div>
+</header>
+
+<section class="load-panel" id="loadPanel" hidden aria-label="Load your data">
+  <h2>Load your data</h2>
+  <p class="small">Choose your visits, staffing and sites CSV files, plus the waitlist file if you have one.
+    They must use exactly the sample format (the columns are listed in data/README_data.md, and you can
+    download the sample files for reference). You can select several files at once.
+    <strong>Files are read in this browser only. Nothing is uploaded or sent anywhere.</strong></p>
+  <input type="file" id="fileInput" multiple accept=".csv,text/csv">
+  <div id="fileList"></div>
+  <div id="loadSummary"></div>
+  <div style="margin-top:10px; display:flex; gap:8px;">
+    <button id="btnUseFiles" class="primary" type="button" disabled>Use these files</button>
+    <button id="btnCancelLoad" type="button">Close</button>
+  </div>
+</section>
+
+<div class="layout">
+  <aside id="panel" aria-label="Inputs"></aside>
+
+  <main>
+    <div class="toolbar" id="presetBar">
+      <span class="label">Scenarios:</span>
+      <span class="spacer"></span>
+      <button id="btnDownload" type="button">Download results</button>
+    </div>
+    <div class="warnings" id="warnings"></div>
+    <div class="cards" id="cards"></div>
+
+    <section class="block" id="secHourly">
+      <div class="block-head"><h2 id="hourlyTitle">Nurse demand by hour</h2>
+        <span class="small muted">Hover for numbers. Click an hour to see its worked example.</span></div>
+      <div class="legend">
+        <span><i class="sw" style="border-color:var(--before)"></i>Nurse demand before</span>
+        <span><i class="sw" style="border-color:var(--after)"></i>Nurse demand after</span>
+        <span><i class="sw" style="border-color:var(--cap); border-top-style:dashed"></i>Nurse capacity</span>
+        <span><i class="sw box" style="background:#eef2f7"></i>Peak window</span>
+      </div>
+      <div class="chart" id="hourlyChart"></div>
+    </section>
+
+    <section class="block" id="secHeat">
+      <div class="block-head"><h2 id="heatTitle">Nurse utilization by weekday and hour</h2>
+        <span class="small muted">Average of the four dates for each weekday</span></div>
+      <div id="heatLegend"></div>
+      <h3>Before</h3><div class="chart" id="heatBefore"></div>
+      <h3 style="margin-top:12px">After</h3><div class="chart" id="heatAfter"></div>
+    </section>
+
+    <section class="block" id="secDest">
+      <div class="block-head"><h2>Where the moved visits went</h2>
+        <span class="small muted">Visits per week, all 20 days ÷ 4</span></div>
+      <div class="chart" id="destChart"></div>
+      <div id="destTable"></div>
+    </section>
+
+    <section class="block" id="secBridge">
+      <div class="block-head"><h2>Annual revenue bridge</h2>
+        <span class="small muted" id="bridgeNote"></span></div>
+      <div class="chart" id="bridgeChart"></div>
+    </section>
+
+    <section class="block" id="secRegional">
+      <div class="block-head"><h2>Regional sites</h2>
+        <span class="small muted" id="regionalNote"></span></div>
+      <div class="legend">
+        <span><i class="sw" style="border-color:var(--before)"></i>Nurse demand before</span>
+        <span><i class="sw" style="border-color:var(--after)"></i>Nurse demand after</span>
+        <span><i class="sw" style="border-color:var(--cap); border-top-style:dashed"></i>Nurse capacity</span>
+        <span><i class="sw box" style="background:#eef2f7"></i>Receiving window</span>
+      </div>
+      <div class="two-col" id="regionalCharts"></div>
+    </section>
+
+    <section class="block" id="secCompare">
+      <div class="block-head"><h2>Compare</h2>
+        <span><button id="btnPin" type="button">Pin this scenario</button>
+        <button id="btnUnpin" type="button" hidden>Clear pinned</button></span></div>
+      <div id="compare"></div>
+    </section>
+
+    <section class="block explain" id="secExplain">
+      <h2>How this is calculated</h2>
+      <div id="explain"></div>
+      <div class="worked" id="worked"></div>
+    </section>
+
+    <section class="block" id="secAssumptions">
+      <h2>Assumptions</h2>
+      <p class="small muted">Every input with its current value and default. Defaults are illustrative
+        assumptions for a class demonstration, not measured values.</p>
+      <div id="assumptions"></div>
+    </section>
+
+    <footer id="footer"></footer>
+  </main>
+</div>
+
+<div id="tip" role="tooltip"></div>
+
+<script src="sample_data.js"></script>
+<script src="calc.js"></script>
+<script>
+"use strict";
+// If calc.js or sample_data.js did not load (usually because index.html was
+// opened from inside a zip, or copied on its own), say so instead of showing
+// a blank page, and stop here.
+if (!window.Calc || typeof SAMPLE_DATA === "undefined") {
+  document.getElementById("orgName").textContent = ORG_NAME;
+  const box = document.querySelector("main");
+  while (box.firstChild) box.removeChild(box.firstChild);
+  const msg = document.createElement("div");
+  msg.className = "warning";
+  msg.style.fontSize = "16px";
+  msg.textContent = "The simulator could not start because " +
+    [!window.Calc ? "calc.js" : null, typeof SAMPLE_DATA === "undefined" ? "sample_data.js" : null]
+      .filter(Boolean).join(" and ") + " did not load. " +
+    "Keep index.html, calc.js and sample_data.js together in the same folder. " +
+    "If you opened this from a zip file, extract it first (Windows: right-click the zip, choose " +
+    "\"Extract All\"; Mac: double-click the zip), then open index.html inside the extracted folder.";
+  box.appendChild(msg);
+  throw new Error("calc.js or sample_data.js is missing next to index.html");
+}
+/*
+ * Page code: builds the controls, runs calc.js and draws the results.
+ * All calculations live in calc.js; this script only displays them.
+ * Text from data files is always inserted as plain text (textContent),
+ * never as HTML.
+ */
+const C = window.Calc;
+const NS = "http://www.w3.org/2000/svg";
+const COLORS = { before: "#8a9099", after: "#1f5fa8", cap: "#c62828", shade: "#eef2f7",
+  dest: { later: "#1f5fa8", regional: "#4f86c6", home: "#9dbbe3", ruleKept: "#7d8794", ruleLost: "#3b4048" } };
+const SAMPLE_BADGE = "Sample data: synthetic, for demonstration only. Not real patient or hospital data.";
+
+// ---------------------------------------------------------------------------
+// Small DOM helpers
+// ---------------------------------------------------------------------------
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (["value", "checked", "disabled", "selected", "hidden"].includes(k)) e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  kids.flat().forEach(c => {
+    if (c === null || c === undefined || c === false) return;
+    e.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+  });
+  return e;
+}
+function svg(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in (attrs || {})) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function svgText(parent, x, y, text, attrs) {
+  const t = svg("text", Object.assign({ x, y }, attrs || {}), parent);
+  t.textContent = text;
+  return t;
+}
+function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+const $ = id => document.getElementById(id);
+const pct = x => Math.round(x * 100) + "%";
+const hhmm = C.toHHMM;
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const state = {
+  ds: null,            // dataset from calc.js
+  dataLabel: "",       // text for the badge
+  isSample: true,
+  inputs: null,        // current inputs
+  res: null,           // scenario results
+  sum: null,           // headline figures
+  selectedHour: null,  // hour shown in the worked example
+  pinned: null,        // pinned scenario for the compare table
+  notices: []          // data notices (e.g. no waitlist file)
+};
+
+// ---------------------------------------------------------------------------
+// Input definitions: one entry per control. Used to build the left panel AND
+// the assumptions table, so every input is always listed in both places.
+// ---------------------------------------------------------------------------
+function timeOptions(from, to) {
+  const list = [];
+  for (let m = from; m <= to; m += 60) list.push({ value: m, label: hhmm(m) });
+  return list;
+}
+function siteOptions() { return state.ds.siteNames.map(s => ({ value: s, label: s })); }
+function dayBounds() {
+  const sites = state.ds.siteNames.map(s => state.ds.sites[s]);
+  return { first: Math.min(...sites.map(s => s.hours[0])) * 60,
+    last: Math.max(...sites.map(s => s.hours[s.hours.length - 1] + 1)) * 60 };
+}
+function autoRefill() {
+  const i = state.inputs;
+  return C.peakWindowAverages(state.ds, i.sourceSite, i.peakStart, i.peakEnd);
+}
+const pctText = x => Math.round(x * 100) + "%";
+const mixText = m => m.later + "% later / " + m.regional + "% regional / " + m.home + "% home";
+const typesText = t => C.VISIT_TYPES.filter(k => t[k]).map(k => C.VISIT_TYPE_LABELS[k]).join(", ") || "none";
+const onOff = x => x ? "On" : "Off";
+
+const GROUPS = [
+  { id: "view", label: "View" },
+  { id: "which", label: "Which visits move" },
+  { id: "where", label: "Where they go" },
+  { id: "rule", label: "Payer rule" },
+  { id: "rates", label: "Payment rates" },
+  { id: "capacity", label: "Capacity" },
+  { id: "refill", label: "Refill" },
+  { id: "weeks", label: "Operating weeks per year" }
+];
+
+const INPUTS = [
+  { key: "viewSite", group: "view", kind: "select", label: "Site shown in the charts", options: siteOptions,
+    show: v => v,
+    tip: "The site shown in the hourly chart, heat maps and worked example. Default: Main campus. Why: it is the site with the midday nurse shortage." },
+  { key: "dayType", group: "view", kind: "select", label: "Day type",
+    options: () => C.dayTypeOptions(state.ds), show: v => (C.dayTypeOptions(state.ds).find(o => o.value === v) || {}).label,
+    tip: "Which day the charts and peak figures show. \"Average Tuesday\" averages the four Tuesdays. \"Busiest day\" is the single date with the most nurse demand in the peak window at the selected site. Weekly and annual figures always use all 20 days. Default: Average Mon–Thu. Why: the peak is a Monday-to-Thursday problem, and Fridays have slack." },
+  { key: "sourceSite", group: "which", kind: "select", label: "Move visits from", options: siteOptions, show: v => v,
+    tip: "The site whose peak-window visits may move. Default: Main campus. Why: it is over nurse capacity at midday." },
+  { key: "peakStart", key2: "peakEnd", group: "which", kind: "window", label: "Peak window (visit start times)",
+    show: (v, i) => hhmm(i.peakStart) + " to " + hhmm(i.peakEnd),
+    tip: "Visits that start inside this window may move, and peak figures are measured over these hours. Default: 10:00 to 14:00. Why: nurse utilization at the main campus is highest in these hours." },
+  { key: "visitTypes", group: "which", kind: "types", label: "Visit types that may move", show: typesText,
+    tip: "Only these visit types may move. Default: single-drug maintenance and short injection. Why: they are short, single-drug visits, the most practical to move to another time or place." },
+  { key: "useFlag", group: "which", kind: "toggle", label: "Use the clinical eligibility flag", show: onOff,
+    tip: "When on, only visits marked movable_candidate = Y in the data may move. The flag records a clinical judgment for each visit. Default: on. Why: some short visits must stay where they are for clinical reasons." },
+  { key: "acceptance", group: "which", kind: "slider", label: "Patients who accept a new time or place",
+    min: 0, max: 100, show: pctText,
+    tip: "Share of eligible visits whose patients accept a new time or place. Moves are counted as fractions of visits (no random sampling), so results are the same every time. Default: 60%. Why: illustrative; not every patient can or will change." },
+  { key: "mix", group: "where", kind: "mix", label: "Destination mix", show: mixText,
+    tip: "How moved visits divide between later the same day at the same site, a regional site, and home. The three always total 100%. Moving one slider rescales the other two. Default: 50 / 30 / 20. Why: illustrative; most moves are simple time changes." },
+  { key: "recvStart", key2: "recvEnd", group: "where", kind: "window", label: "Regional receiving window",
+    show: (v, i) => hhmm(i.recvStart) + " to " + hhmm(i.recvEnd),
+    tip: "Hours at the regional sites that take moved visits. Moved nurse time is shared between sites and hours in proportion to each hour's spare nurse capacity. Default: 13:00 to 17:00. Why: regional sites have slack in the afternoon." },
+  { key: "ruleOn", group: "rule", kind: "toggle", label: "Site-of-care rule enforced", show: onOff,
+    tip: "When on, every visit marked site_of_care_rule_applies = Y leaves hospital chairs at all sites, whether or not it was going to move. These visits are not part of the shift. Default: off. Why: lets you compare today with a future where a payer enforces its rule." },
+  { key: "keptShare", group: "rule", kind: "slider", label: "Kept through our non-hospital channel",
+    min: 0, max: 100, show: pctText,
+    tip: "Of the visits that leave under the rule, the share we keep through our own non-hospital channel, paid at the non-hospital rate. The rest go to the payer's vendor and earn us nothing. Default: 50%. Why: illustrative midpoint." },
+  { key: "regionalRate", group: "rates", kind: "slider", label: "Regional site payment rate", min: 0, max: 100, show: pctText,
+    tip: "Payment for a visit given at a regional site, as a share of the payment in the data. Default: 90%. Why: illustrative; regional sites are often paid somewhat less." },
+  { key: "nonHospRate", group: "rates", kind: "slider", label: "Non-hospital payment rate (home and rule-kept)", min: 0, max: 100, show: pctText,
+    tip: "Payment for a home visit, or a visit kept in our non-hospital channel, as a share of the payment in the data. Default: 80%. Why: illustrative; non-hospital settings are usually paid less." },
+  { key: "productiveShare", group: "capacity", kind: "slider", label: "Productive share of nurse time", min: 50, max: 100, show: pctText,
+    tip: "Share of each nurse-hour available for patient care. Nurse capacity = nurses on shift × 60 minutes × this share. Default: 85%. Why: about 15% goes to breaks and documentation; the sample data uses the same figure." },
+  { key: "homeMultiplier", group: "capacity", kind: "number", label: "Home time multiplier", min: 0.5, max: 5, step: 0.1,
+    unit: "× chair-side time", show: v => v.toFixed(1) + "×",
+    tip: "Nurse time for a home visit compared with the same visit in a chair, to cover travel and setup. Home nurse-hours = moved nurse minutes × this number ÷ 60. Default: 2.0. Why: illustrative; home visits take more nurse time." },
+  { key: "refillShare", group: "refill", kind: "slider", label: "Share of new room used for new patients", min: 0, max: 100, show: pctText,
+    tip: "Share of the new room (nurse capacity freed below 100% in the peak window) that is actually filled with new patients. Default: 100%. Why: shows the most that could be gained; lower it for a cautious view." },
+  { key: "nursePerAdded", group: "refill", kind: "number", auto: true, label: "Nurse minutes per added visit", min: 1, max: 600, step: 1,
+    unit: "nurse minutes", show: v => v === null ? "Automatic (" + C.fmtMinutes(autoRefill().nursePerVisit) + " nurse minutes)" : C.fmtMinutes(v) + " nurse minutes",
+    autoValue: () => C.fmtMinutes(autoRefill().nursePerVisit),
+    tip: "Nurse minutes each new patient visit needs. Leave blank for the automatic value: the average nurse minutes of baseline visits starting in the peak window at the source site. Why: new patients are assumed to look like today's peak-window patients." },
+  { key: "revenuePerAdded", group: "refill", kind: "number", auto: true, label: "Revenue per added visit", min: 0, max: 100000, step: 50,
+    unit: "US dollars", show: v => v === null ? "Automatic ($" + Math.round(autoRefill().revenuePerVisit).toLocaleString("en-US") + ")" : "$" + Math.round(v).toLocaleString("en-US"),
+    autoValue: () => Math.round(autoRefill().revenuePerVisit),
+    tip: "Revenue for each new patient visit. Leave blank for the automatic value: the average revenue of baseline visits starting in the peak window at the source site. Why: same reasoning as nurse minutes per added visit." },
+  { key: "refillOnChart", group: "refill", kind: "toggle", label: "Add refilled visits to the \"after\" line", show: onOff,
+    tip: "When on, the new patient visits are added back into the \"after\" line, the heat maps and the utilization and overload figures. Default: off. Why: off shows the room freed; on shows the floor once that room is refilled." },
+  { key: "weeksPerYear", group: "weeks", kind: "number", label: "Operating weeks per year", min: 1, max: 52, step: 1,
+    unit: "weeks", show: v => v + " weeks",
+    tip: "Weeks per year the network operates. Annual figures = weekly figures × this number. Weekly figures are four-week totals ÷ 4. Default: 50. Why: allows for holidays." }
+];
+
+// ---------------------------------------------------------------------------
+// Floating tooltip (for the (i) icons and the charts)
+// ---------------------------------------------------------------------------
+const tip = $("tip");
+function showTip(target, content, x, y) {
+  clear(tip);
+  if (typeof content === "string") tip.textContent = content;
+  else content.forEach(line => tip.appendChild(h("div", { class: "tip-line", text: line })));
+  tip.style.display = "block";
+  let left, top;
+  if (x !== undefined) { left = x + 14; top = y + 14; }
+  else { const r = target.getBoundingClientRect(); left = r.right + 8; top = r.top - 4; }
+  const w = tip.offsetWidth, ht = tip.offsetHeight;
+  if (left + w > window.innerWidth - 8) left = Math.max(8, (x !== undefined ? x - w - 14 : window.innerWidth - w - 8));
+  if (top + ht > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ht - 8);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function infoIcon(text) {
+  const icon = h("span", { class: "info", tabindex: "0", role: "button", "aria-label": "About this input: " + text, text: "i" });
+  icon.addEventListener("mouseenter", () => showTip(icon, text));
+  icon.addEventListener("focus", () => showTip(icon, text));
+  icon.addEventListener("mouseleave", hideTip);
+  icon.addEventListener("blur", hideTip);
+  return icon;
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
+
+// ---------------------------------------------------------------------------
+// Left panel
+// ---------------------------------------------------------------------------
+const controls = {};   // key -> { sync() } so presets/reset can update the controls
+
+function setInput(key, value) {
+  state.inputs[key] = value;
+  syncPanel();
+  scheduleUpdate();
+}
+
+function buildPanel() {
+  const panel = $("panel");
+  clear(panel);
+  Object.keys(controls).forEach(k => delete controls[k]);
+  GROUPS.forEach(g => {
+    const body = h("div");
+    const group = h("details", { class: "group", open: true }, h("summary", { text: g.label }), body);
+    INPUTS.filter(d => d.group === g.id).forEach(d => body.appendChild(buildControl(d)));
+    panel.appendChild(group);
+  });
+  syncPanel();
+}
+
+function buildControl(d) {
+  const wrap = h("div", { class: "ctl" });
+  const valueOut = h("span", { class: "val" });
+  const label = h("div", { class: "ctl-label" }, h("span", { text: d.label }), infoIcon(d.tip), valueOut);
+  wrap.appendChild(label);
+  const err = h("div", { class: "ctl-error", hidden: true });
+  const fill = (select, options, selected) => {
+    clear(select);
+    options.forEach(o => select.appendChild(h("option", { value: o.value, text: o.label, selected: String(o.value) === String(selected) })));
+  };
+
+  if (d.kind === "select") {
+    const sel = h("select", { "aria-label": d.label, onchange: e => setInput(d.key, e.target.value) });
+    wrap.appendChild(sel);
+    controls[d.key] = { sync() { fill(sel, d.options(), state.inputs[d.key]); valueOut.textContent = ""; } };
+  } else if (d.kind === "window") {
+    const from = h("select", { "aria-label": d.label + " from" });
+    const to = h("select", { "aria-label": d.label + " to" });
+    from.addEventListener("change", () => {
+      const start = Number(from.value);
+      state.inputs[d.key] = start;
+      if (state.inputs[d.key2] <= start) state.inputs[d.key2] = start + 60;   // keep end after start
+      syncPanel(); scheduleUpdate();
+    });
+    to.addEventListener("change", () => setInput(d.key2, Number(to.value)));
+    wrap.appendChild(h("div", { class: "pair" }, from, h("span", { text: "to" }), to));
+    controls[d.key] = { sync() {
+      const b = dayBounds();
+      fill(from, timeOptions(b.first, b.last - 60), state.inputs[d.key]);
+      fill(to, timeOptions(state.inputs[d.key] + 60, b.last), state.inputs[d.key2]);
+    } };
+  } else if (d.kind === "types") {
+    const boxes = {};
+    C.VISIT_TYPES.forEach(t => {
+      const box = h("input", { type: "checkbox", onchange: e => {
+        const next = Object.assign({}, state.inputs.visitTypes); next[t] = e.target.checked; setInput("visitTypes", next); } });
+      boxes[t] = box;
+      wrap.appendChild(h("label", { class: "check" }, box, C.VISIT_TYPE_LABELS[t]));
+    });
+    controls[d.key] = { sync() { C.VISIT_TYPES.forEach(t => { boxes[t].checked = !!state.inputs.visitTypes[t]; }); } };
+  } else if (d.kind === "toggle") {
+    label.removeChild(label.firstChild);
+    const box = h("input", { type: "checkbox", onchange: e => setInput(d.key, e.target.checked) });
+    label.insertBefore(h("label", { class: "check", style: "margin:0" }, box, d.label), label.firstChild);
+    controls[d.key] = { sync() { box.checked = !!state.inputs[d.key]; valueOut.textContent = ""; } };
+  } else if (d.kind === "slider") {
+    const range = h("input", { type: "range", min: d.min, max: d.max, step: 1, "aria-label": d.label,
+      oninput: e => setInput(d.key, Number(e.target.value) / 100) });
+    wrap.appendChild(range);
+    controls[d.key] = { sync() { range.value = Math.round(state.inputs[d.key] * 100); valueOut.textContent = pctText(state.inputs[d.key]); } };
+  } else if (d.kind === "mix") {
+    const parts = [["later", "Later the same day"], ["regional", "Regional site"], ["home", "Home"]];
+    const ranges = {}, outs = {};
+    parts.forEach(([k, text]) => {
+      outs[k] = h("span", { class: "val" });
+      ranges[k] = h("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": text + " share",
+        oninput: e => setInput("mix", C.rebalanceMix(state.inputs.mix, k, Number(e.target.value))) });
+      wrap.appendChild(h("div", { class: "ctl-label", style: "margin-top:6px" }, h("span", { text: text }), outs[k]));
+      wrap.appendChild(ranges[k]);
+    });
+    const total = h("div", { class: "small muted" });
+    wrap.appendChild(total);
+    controls[d.key] = { sync() {
+      parts.forEach(([k]) => { ranges[k].value = state.inputs.mix[k]; outs[k].textContent = state.inputs.mix[k] + "%"; });
+      const m = state.inputs.mix;
+      total.textContent = "Total: " + (m.later + m.regional + m.home) + "%";
+      valueOut.textContent = "";
+    } };
+  } else if (d.kind === "number") {
+    const input = h("input", { type: "number", min: d.min, max: d.max, step: d.step, "aria-label": d.label });
+    input.addEventListener("change", () => {
+      const raw = input.value.trim();
+      if (raw === "" && d.auto) { err.hidden = true; setInput(d.key, null); return; }
+      const x = Number(raw);
+      if (raw === "" || !isFinite(x) || x < d.min || x > d.max) {
+        err.textContent = "Enter a number from " + d.min + " to " + d.max + (d.auto ? ", or leave blank for automatic." : ".");
+        err.hidden = false;
+        return;
+      }
+      err.hidden = true;
+      setInput(d.key, x);
+    });
+    wrap.appendChild(h("div", { class: "pair" }, input, h("span", { class: "muted", text: d.unit })));
+    controls[d.key] = { sync() {
+      const v = state.inputs[d.key];
+      if (document.activeElement !== input) input.value = v === null ? "" : String(v);
+      input.placeholder = d.auto ? "Auto: " + d.autoValue() : "";
+      valueOut.textContent = d.auto && v === null ? "Automatic" : "";
+    } };
+  }
+  wrap.appendChild(err);
+  return wrap;
+}
+
+function syncPanel() { Object.keys(controls).forEach(k => controls[k].sync()); }
+
+// ---------------------------------------------------------------------------
+// Header buttons, presets, data badge
+// ---------------------------------------------------------------------------
+function buildHeader() {
+  $("orgName").textContent = ORG_NAME;
+  const list = $("sampleMenuList");
+  clear(list);
+  ["visits", "staffing", "sites", "waitlist", "hourly_summary"].forEach(key => {
+    const f = SAMPLE_DATA[key];
+    list.appendChild(h("button", { type: "button", text: f.fileName,
+      onclick: () => { downloadText(f.fileName, f.text, "text/csv"); $("sampleMenu").open = false; } }));
+  });
+  document.addEventListener("click", e => { if (!$("sampleMenu").contains(e.target)) $("sampleMenu").open = false; });
+
+  const bar = $("presetBar");
+  const spacer = bar.querySelector(".spacer");
+  Object.keys(C.PRESETS).forEach(name => {
+    bar.insertBefore(h("button", { type: "button", text: C.PRESETS[name].label,
+      title: presetDescription(name),
+      onclick: () => { state.inputs = C.presetInputs(name, state.ds, state.inputs); syncPanel(); scheduleUpdate(); } }), spacer);
+  });
+  $("btnReset").addEventListener("click", () => {
+    state.inputs = C.defaultInputs(state.ds);
+    state.selectedHour = null;
+    syncPanel(); scheduleUpdate();
+  });
+  $("btnDownload").addEventListener("click", downloadResults);
+  $("btnPin").addEventListener("click", () => {
+    state.pinned = { settings: settingsText(state.inputs), rows: C.summaryRows(state.sum) };
+    renderCompare();
+  });
+  $("btnUnpin").addEventListener("click", () => { state.pinned = null; renderCompare(); });
+}
+function presetDescription(name) {
+  return { base: "Rule off, every input at its default.",
+    ruleNoResponse: "Rule on, nothing kept (0%), no patients move (acceptance 0%).",
+    ruleKeepHalf: "Rule on, half kept (50%), default shift.",
+    aggressive: "Rule off, acceptance 90%, destination mix 40 / 40 / 20." }[name];
+}
+function settingsText(i) {
+  return "From " + i.sourceSite + ", peak " + hhmm(i.peakStart) + "–" + hhmm(i.peakEnd) +
+    ", acceptance " + pctText(i.acceptance) + ", mix " + i.mix.later + "/" + i.mix.regional + "/" + i.mix.home +
+    ", rule " + (i.ruleOn ? "on (kept " + pctText(i.keptShare) + ")" : "off");
+}
+function renderBadge() {
+  const b = $("dataBadge");
+  b.textContent = state.dataLabel;
+  b.className = "badge" + (state.isSample ? "" : " user");
+}
+function downloadText(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
+  const a = h("a", { href: url, download: name, style: "display:none" });
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+function downloadResults() {
+  const profile = C.hourlyProfile(state.ds, state.res, state.inputs.viewSite, state.sum.day.dates);
+  const text = C.resultsCSV(state.sum, profile, { dataLabel: state.dataLabel, viewSite: state.inputs.viewSite });
+  downloadText("peak_shift_results.csv", text, "text/csv");
+}
+
+// ---------------------------------------------------------------------------
+// Recalculate (at most once per animation frame) and draw everything
+// ---------------------------------------------------------------------------
+let updatePending = false;
+function scheduleUpdate() {
+  if (updatePending) return;
+  updatePending = true;
+  requestAnimationFrame(() => { updatePending = false; update(); });
+}
+function update() {
+  const i = state.inputs;
+  state.res = C.runScenario(state.ds, i);
+  state.sum = C.summarize(state.ds, state.res, i.dayType, i.viewSite);
+  const hours = state.ds.sites[i.viewSite].hours;
+  if (state.selectedHour === null || hours.indexOf(state.selectedHour) < 0) {
+    // default worked-example hour: the busiest hour at the view site
+    const prof = C.hourlyProfile(state.ds, state.res, i.viewSite, state.sum.day.dates);
+    state.selectedHour = prof.reduce((best, r) => (r.utilBefore || 0) > (best.utilBefore || 0) ? r : best, prof[0]).hour;
+  }
+  renderWarnings(); renderCards(); renderHourly(); renderHeatmaps(); renderDestinations();
+  renderBridge(); renderRegional(); renderCompare(); renderExplain(); renderWorked(); renderAssumptions();
+}
+
+// ---------------------------------------------------------------------------
+// Warnings and summary cards
+// ---------------------------------------------------------------------------
+function renderWarnings() {
+  const box = $("warnings");
+  clear(box);
+  state.notices.forEach(n => box.appendChild(h("div", { class: "notice", text: n })));
+  state.res.warnings.forEach(w => box.appendChild(h("div", { class: "warning", text: "Warning: " + w })));
+  const reg = state.sum.regionalPeak.after;
+  if (reg && reg.value > 1) box.appendChild(h("div", { class: "warning",
+    text: "Warning: " + reg.site + " is above nurse capacity after the shift (" + pct(reg.value) + " at " + hhmm(reg.hour * 60) + ", " + state.sum.day.label + ")." }));
+}
+
+function card(label, before, after, unit, note, opts) {
+  opts = opts || {};
+  return h("div", { class: "card" + (opts.alert ? " alert" : "") },
+    h("div", { class: "card-label", text: label }),
+    h("div", { class: "card-value" }, h("span", { class: "b", text: before }), h("span", { class: "arrow", text: "→" }),
+      h("span", { class: "a", text: after }), unit ? h("span", { class: "card-unit", text: " " + unit }) : null),
+    opts.tag ? h("div", { class: "tag", text: opts.tag }) : null,
+    h("div", { class: "card-note", text: note }));
+}
+
+function renderCards() {
+  const s = state.sum, i = state.inputs, box = $("cards");
+  clear(box);
+  const win = hhmm(i.peakStart) + "–" + hhmm(i.peakEnd);
+  box.appendChild(card("Highest hourly nurse utilization in the peak window, " + i.sourceSite,
+    C.fmtPct(s.peakUtil.before), C.fmtPct(s.peakUtil.after), "",
+    s.day.label + ", " + win + ". Busiest hour after: " + (s.peakUtil.hourAfter !== null ? hhmm(s.peakUtil.hourAfter * 60) : "–") + ".",
+    { tag: s.peakUtil.after > 1 ? "Still over capacity" : null }));
+  box.appendChild(card("Overload nurse-hours per week, all sites",
+    C.fmtNurseHours(s.overloadWeekly.before, false), C.fmtNurseHours(s.overloadWeekly.after, false), "nurse-hours",
+    "Nurse demand above capacity, summed over every open hour; four-week total ÷ 4."));
+  box.appendChild(card("Peak nurse-hours freed per week, " + i.sourceSite,
+    C.fmtNurseHours(0, false), C.fmtNurseHours(s.freedWeekly, false), "nurse-hours",
+    "Nurse demand in the peak window, before minus after (before any refill)."));
+  const rb = s.regionalPeak.before, ra = s.regionalPeak.after;
+  box.appendChild(card("Highest regional site utilization",
+    rb ? C.fmtPct(rb.value) : "–", ra ? C.fmtPct(ra.value) : "–", "",
+    ra ? ra.site + " at " + hhmm(ra.hour * 60) + ", " + s.day.label + "." : "No other sites.",
+    { alert: ra && ra.value > 1, tag: ra && ra.value > 1 ? "Warning: above capacity" : null }));
+  box.appendChild(card("Home nurse-hours needed per week",
+    C.fmtNurseHours(0, false), C.fmtNurseHours(s.homeHoursWeekly, false), "nurse-hours",
+    "Moved nurse minutes × " + i.homeMultiplier.toFixed(1) + " for travel and setup ÷ 60."));
+  const ns = s.newStarts;
+  box.appendChild(card("New patient starts possible per week",
+    "0", C.fmtCount(ns.weekly), "visits",
+    ns.capOff ? "No waitlist file, so there is no cap." :
+      ns.capped ? "Capped at the average waitlist of " + C.fmtCount(ns.cap) + " patients (" + C.fmtCount(ns.uncapped) + " without the cap)." :
+        "Below the waitlist cap of " + C.fmtCount(ns.cap) + " patients."));
+  box.appendChild(card("Annual net revenue change",
+    C.fmtUSD(0), C.fmtUSD(s.revenue.changeAnnual, true), "per year",
+    "Scenario minus baseline revenue, including refill, × " + i.weeksPerYear + " weeks."));
+}
+
+// ---------------------------------------------------------------------------
+// Charts
+// ---------------------------------------------------------------------------
+function niceMax(x) {
+  if (!(x > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(x)));
+  const n = x / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+
+/**
+ * Line chart of nurse demand by hour. series: [{ values, color, dash }].
+ * Values are drawn at the middle of each hour.
+ */
+function lineChart(container, opts) {
+  clear(container);
+  const W = Math.max(360, container.clientWidth || 800), H = opts.height || 320;
+  const m = { l: 70, r: 16, t: 14, b: 46 };
+  const hours = opts.hours, n = hours.length;
+  const root = svg("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": opts.aria }, null);
+  container.appendChild(root);
+  const bw = (W - m.l - m.r) / n;
+  const all = opts.series.flatMap(s => s.values).filter(v => v !== null && isFinite(v));
+  const yMax = niceMax(Math.max(1, ...all) * 1.05);
+  const x = i => m.l + (i + 0.5) * bw;
+  const y = v => m.t + (H - m.t - m.b) * (1 - v / yMax);
+
+  // shaded window
+  if (opts.shade) {
+    const idx = hours.map((hr, i) => (hr * 60 >= opts.shade[0] && hr * 60 + 60 <= opts.shade[1]) ? i : -1).filter(i => i >= 0);
+    if (idx.length) svg("rect", { x: m.l + idx[0] * bw, y: m.t, width: idx.length * bw, height: H - m.t - m.b, fill: COLORS.shade }, root);
+  }
+  // grid and y axis
+  for (let k = 0; k <= 4; k++) {
+    const v = yMax * k / 4, yy = y(v);
+    svg("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: "#e6e9ed" }, root);
+    svgText(root, m.l - 8, yy + 5, Math.round(v).toLocaleString("en-US"), { "text-anchor": "end" });
+  }
+  svgText(root, 14, m.t + (H - m.t - m.b) / 2, opts.yLabel || "Nurse minutes per hour",
+    { transform: "rotate(-90 14 " + (m.t + (H - m.t - m.b) / 2) + ")", "text-anchor": "middle" });
+  // x axis labels (start of each hour; skip some if crowded)
+  const every = bw < 44 ? 2 : 1;
+  hours.forEach((hr, i) => {
+    if (i % every === 0) svgText(root, m.l + i * bw + bw / 2, H - m.b + 20, hhmm(hr * 60), { "text-anchor": "middle" });
+  });
+  svgText(root, m.l + (W - m.l - m.r) / 2, H - 6, "Hour starting", { "text-anchor": "middle" });
+  // selected hour marker
+  if (opts.selected !== undefined && hours.indexOf(opts.selected) >= 0) {
+    const i = hours.indexOf(opts.selected);
+    svg("rect", { x: m.l + i * bw + 1, y: m.t, width: bw - 2, height: H - m.t - m.b, fill: "none",
+      stroke: COLORS.after, "stroke-width": 1.5, "stroke-dasharray": "2 3" }, root);
+  }
+  // lines
+  opts.series.forEach(s => {
+    const pts = s.values.map((v, i) => v === null ? null : x(i).toFixed(1) + "," + y(v).toFixed(1)).filter(Boolean);
+    svg("polyline", { points: pts.join(" "), fill: "none", stroke: s.color, "stroke-width": s.width || 2.5,
+      "stroke-dasharray": s.dash || "", "stroke-linejoin": "round" }, root);
+    if (!s.dash) s.values.forEach((v, i) => { if (v !== null) svg("circle", { cx: x(i), cy: y(v), r: 3, fill: s.color }, root); });
+  });
+  // hover / click targets
+  const guide = svg("line", { x1: 0, x2: 0, y1: m.t, y2: H - m.b, stroke: "#9aa3ad", "stroke-width": 1, visibility: "hidden" }, root);
+  hours.forEach((hr, i) => {
+    const r = svg("rect", { x: m.l + i * bw, y: m.t, width: bw, height: H - m.t - m.b, fill: "transparent",
+      style: opts.onClick ? "cursor:pointer" : "" }, root);
+    r.addEventListener("mousemove", e => {
+      guide.setAttribute("x1", x(i)); guide.setAttribute("x2", x(i)); guide.setAttribute("visibility", "visible");
+      showTip(r, opts.tipLines(i), e.clientX, e.clientY);
+    });
+    r.addEventListener("mouseleave", () => { guide.setAttribute("visibility", "hidden"); hideTip(); });
+    if (opts.onClick) r.addEventListener("click", () => opts.onClick(hr));
+  });
+}
+
+function hourTip(site, row, extra) {
+  const lines = [site + ", " + C.hourLabel(row.hour),
+    "Nurses on shift: " + (Math.round(row.nurses * 10) / 10),
+    "Nurse capacity: " + C.fmtMinutes(row.cap) + " nurse minutes",
+    "Nurse demand before: " + C.fmtMinutes(row.before) + " nurse minutes (" + C.fmtPct(row.utilBefore) + ")",
+    "Nurse demand after: " + C.fmtMinutes(row.after) + " nurse minutes (" + C.fmtPct(row.utilAfter) + ")",
+    "Chairs in use: " + (Math.round(row.chairsBefore * 10) / 10) + " → " + (Math.round(row.chairsAfter * 10) / 10) +
+      " of " + state.ds.sites[site].chairs];
+  if (extra) lines.push(extra);
+  return lines;
+}
+
+function renderHourly() {
+  const i = state.inputs, site = i.viewSite;
+  const prof = C.hourlyProfile(state.ds, state.res, site, state.sum.day.dates);
+  $("hourlyTitle").textContent = "Nurse demand by hour: " + site + ", " + state.sum.day.label;
+  lineChart($("hourlyChart"), {
+    hours: prof.map(r => r.hour), shade: [i.peakStart, i.peakEnd], selected: state.selectedHour,
+    aria: "Nurse demand by hour before and after, with capacity",
+    series: [
+      { values: prof.map(r => r.cap), color: COLORS.cap, dash: "7 5", width: 2 },
+      { values: prof.map(r => r.before), color: COLORS.before },
+      { values: prof.map(r => r.after), color: COLORS.after }
+    ],
+    tipLines: k => hourTip(site, prof[k], "Click to see the worked example"),
+    onClick: hr => {
+      state.selectedHour = hr;
+      renderHourly(); renderWorked();
+      const w = $("worked");
+      w.scrollIntoView({ behavior: "smooth", block: "center" });
+      w.classList.add("flash"); setTimeout(() => w.classList.remove("flash"), 1200);
+    }
+  });
+}
+
+// Heat-map color: one fixed scale, 40% or less = slate, 100% = near white, 160% or more = red.
+function utilColor(u) {
+  if (u === null) return "#ffffff";
+  const lo = [176, 192, 208], mid = [246, 246, 246], hi = [198, 40, 40];
+  const mix = (a, b, t) => a.map((v, k) => Math.round(v + (b[k] - v) * t));
+  let rgb;
+  if (u <= 1) rgb = mix(lo, mid, Math.max(0, Math.min(1, (u - 0.4) / 0.6)));
+  else rgb = mix(mid, hi, Math.max(0, Math.min(1, (u - 1) / 0.6)));
+  return "rgb(" + rgb.join(",") + ")";
+}
+function heatLegend() {
+  const box = $("heatLegend");
+  clear(box);
+  const W = 640, root = svg("svg", { width: W, height: 48, role: "img", "aria-label": "Color scale: 40% or less slate, 100% white, 160% or more red" }, null);
+  const defs = svg("defs", {}, root);
+  const grad = svg("linearGradient", { id: "heatGrad", x1: "0", x2: "1", y1: "0", y2: "0" }, defs);
+  [0.4, 0.7, 1.0, 1.3, 1.6].forEach((u, k) => svg("stop", { offset: (k / 4 * 100) + "%", "stop-color": utilColor(u) }, grad));
+  svg("rect", { x: 10, y: 4, width: W - 20, height: 14, fill: "url(#heatGrad)", stroke: "#c9ced4" }, root);
+  ["40% or less", "70%", "100%", "130%", "160% or more"].forEach((t, k) =>
+    svgText(root, 10 + k * (W - 20) / 4, 38, t, { "text-anchor": k === 0 ? "start" : k === 4 ? "end" : "middle" }));
+  box.appendChild(h("div", { class: "small muted", text: "Nurse utilization (one fixed scale for both maps; 100% is the midpoint)" }));
+  box.appendChild(root);
+}
+function heatmap(container, site, grid, field) {
+  clear(container);
+  const hours = state.ds.sites[site].hours;
+  const days = C.WEEKDAYS.filter(wd => grid[wd]);
+  const W = Math.max(400, container.clientWidth || 800), labelW = 110, cellH = 34, top = 24;
+  const cw = (W - labelW - 4) / hours.length;
+  const H = top + days.length * cellH + 4;
+  const root = svg("svg", { width: W, height: H, role: "img", "aria-label": "Utilization heat map, " + field }, null);
+  container.appendChild(root);
+  hours.forEach((hr, k) => svgText(root, labelW + k * cw + cw / 2, 16, hhmm(hr * 60), { "text-anchor": "middle" }));
+  days.forEach((wd, r) => {
+    svgText(root, 0, top + r * cellH + cellH / 2 + 5, C.WEEKDAY_NAMES[wd]);
+    grid[wd].forEach((row, k) => {
+      const u = row[field];
+      const cell = svg("rect", { x: labelW + k * cw + 1, y: top + r * cellH + 1, width: cw - 2, height: cellH - 2,
+        fill: utilColor(u), rx: 2 }, root);
+      svgText(root, labelW + k * cw + cw / 2, top + r * cellH + cellH / 2 + 5, u === null ? "–" : Math.round(u * 100) + "%",
+        { "text-anchor": "middle", style: "fill:" + (u !== null && u > 1.3 ? "#fff" : "#1d2228") + "; pointer-events:none" });
+      cell.addEventListener("mousemove", e => showTip(cell, [C.WEEKDAY_NAMES[wd] + ", " + C.hourLabel(row.hour),
+        "Utilization " + (field === "utilBefore" ? "before" : "after") + ": " + C.fmtPct(u),
+        "Nurse demand: " + C.fmtMinutes(field === "utilBefore" ? row.before : row.after) + " nurse minutes",
+        "Nurse capacity: " + C.fmtMinutes(row.cap) + " nurse minutes"], e.clientX, e.clientY));
+      cell.addEventListener("mouseleave", hideTip);
+    });
+  });
+}
+function renderHeatmaps() {
+  const site = state.inputs.viewSite;
+  const grid = C.weekdayHourGrid(state.ds, state.res, site);
+  $("heatTitle").textContent = "Nurse utilization by weekday and hour: " + site;
+  heatLegend();
+  heatmap($("heatBefore"), site, grid, "utilBefore");
+  heatmap($("heatAfter"), site, grid, "utilAfter");
+}
+
+function renderDestinations() {
+  const s = state.sum, d = s.destinations;
+  const box = $("destChart");
+  clear(box);
+  const W = Math.max(400, box.clientWidth || 800), H = 74;
+  const total = C.sum(C.DESTINATIONS.map(k => d[k].visitsWeekly));
+  const root = svg("svg", { width: W, height: H, role: "img", "aria-label": "Stacked bar of weekly visits by destination" }, null);
+  box.appendChild(root);
+  if (total <= 0) {
+    svgText(root, 0, 30, "No visits move or leave in this scenario.");
+  } else {
+    let x0 = 0;
+    C.DESTINATIONS.forEach(k => {
+      const w = d[k].visitsWeekly / total * W;
+      if (w <= 0) return;
+      const r = svg("rect", { x: x0, y: 6, width: w, height: 40, fill: COLORS.dest[k] }, root);
+      r.addEventListener("mousemove", e => showTip(r, [C.DESTINATION_LABELS[k],
+        C.fmtCount(d[k].visitsWeekly) + " visits per week"], e.clientX, e.clientY));
+      r.addEventListener("mouseleave", hideTip);
+      if (w > 46) svgText(root, x0 + w / 2, 31, C.fmtCount(d[k].visitsWeekly),
+        { "text-anchor": "middle", style: "fill:" + (k === "home" ? "#1d2228" : "#fff") + "; font-weight:600; pointer-events:none" });
+      x0 += w;
+    });
+    svgText(root, 0, 66, "Total " + C.fmtCount(total) + " visits per week. Numbers in the bar are visits per week.");
+  }
+  const table = h("table", { class: "data", style: "margin-top:8px" },
+    h("thead", {}, h("tr", {}, h("th", { text: "Destination" }), h("th", { class: "num", text: "Visits per week" }),
+      h("th", { class: "num", text: "Nurse-hours per week" }), h("th", { class: "num", text: "Annual revenue kept" }))));
+  const body = h("tbody");
+  let tv = 0, tn = 0, tr = 0;
+  C.DESTINATIONS.forEach(k => {
+    tv += d[k].visitsWeekly; tn += d[k].nurseHoursWeekly; tr += d[k].revenueAnnual;
+    body.appendChild(h("tr", {},
+      h("td", {}, h("span", { class: "sw box", style: "background:" + COLORS.dest[k] + "; margin-right:8px; vertical-align:-2px" }), C.DESTINATION_LABELS[k]),
+      h("td", { class: "num", text: C.fmtCount(d[k].visitsWeekly) + " visits" }),
+      h("td", { class: "num", text: C.fmtNurseHours(d[k].nurseHoursWeekly) }),
+      h("td", { class: "num", text: C.fmtUSD(d[k].revenueAnnual) })));
+  });
+  body.appendChild(h("tr", { class: "total" }, h("td", { text: "Total" }), h("td", { class: "num", text: C.fmtCount(tv) + " visits" }),
+    h("td", { class: "num", text: C.fmtNurseHours(tn) }), h("td", { class: "num", text: C.fmtUSD(tr) })));
+  table.appendChild(body);
+  const t = $("destTable");
+  clear(t);
+  t.appendChild(table);
+  t.appendChild(h("p", { class: "small muted", style: "margin-top:6px",
+    text: "Nurse-hours are needed at the destination. Home includes the " + state.inputs.homeMultiplier.toFixed(1) +
+      "× travel and setup multiplier. Visits that leave under the payer rule are nursed outside our infusion sites. " +
+      "Annual revenue kept = revenue after payment rates × " + state.inputs.weeksPerYear + " weeks." }));
+}
+
+function renderBridge() {
+  const b = state.sum.revenue.bridge;
+  const box = $("bridgeChart");
+  clear(box);
+  const steps = [
+    { label: "Baseline", value: b.baseline, total: true, color: COLORS.before },
+    { label: "Payment discounts", value: b.discounts, color: "#5f6670" },
+    { label: "Lost to vendor", value: b.lost, color: "#3b4048" },
+    { label: "Refill", value: b.refill, color: "#7fa7d9" },
+    { label: "Scenario", value: b.scenario, total: true, color: COLORS.after }
+  ];
+  // running positions
+  let run = 0;
+  steps.forEach(s => {
+    if (s.total) { s.from = 0; s.to = s.value; run = s.value; }
+    else { s.from = run; s.to = run + s.value; run = s.to; }
+  });
+  const ends = steps.flatMap(s => s.total ? [s.to] : [s.from, s.to]);
+  const hi = Math.max(...ends), lo = Math.min(...ends);
+  const pad = Math.max((hi - lo) * 0.6, hi * 0.005, 1000);
+  const yMin = Math.max(0, lo - pad), yMax = hi + pad * 0.5;
+  const W = Math.max(400, box.clientWidth || 800), H = 320, m = { l: 112, r: 16, t: 28, b: 40 };
+  const root = svg("svg", { width: W, height: H, role: "img", "aria-label": "Annual revenue bridge" }, null);
+  box.appendChild(root);
+  const y = v => m.t + (H - m.t - m.b) * (1 - (Math.max(yMin, v) - yMin) / (yMax - yMin));
+  const bw = (W - m.l - m.r) / steps.length;
+  for (let k = 0; k <= 4; k++) {
+    const v = yMin + (yMax - yMin) * k / 4, yy = y(v);
+    svg("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: "#e6e9ed" }, root);
+    svgText(root, m.l - 8, yy + 5, C.fmtUSD(v), { "text-anchor": "end" });
+  }
+  steps.forEach((s, k) => {
+    const x0 = m.l + k * bw + bw * 0.18, w = bw * 0.64;
+    const top = y(Math.max(s.from, s.to)), bot = s.total ? H - m.b : y(Math.min(s.from, s.to));
+    svg("rect", { x: x0, y: top, width: w, height: Math.max(1, bot - top), fill: s.color }, root);
+    if (k < steps.length - 1) {
+      const next = m.l + (k + 1) * bw + bw * 0.18;
+      svg("line", { x1: x0 + w, x2: next, y1: y(s.to), y2: y(s.to), stroke: "#9aa3ad", "stroke-dasharray": "3 3" }, root);
+    }
+    svgText(root, x0 + w / 2, top - 8, s.total ? C.fmtUSD(s.value) : C.fmtUSD(s.value, true),
+      { "text-anchor": "middle", style: "fill:#1d2228; font-weight:600" });
+    svgText(root, x0 + w / 2, H - m.b + 22, s.label, { "text-anchor": "middle" });
+  });
+  $("bridgeNote").textContent = "US dollars per year. The axis starts at " + C.fmtUSD(yMin) +
+    ", not zero, so the changes are visible.";
+}
+
+function renderRegional() {
+  const i = state.inputs, box = $("regionalCharts");
+  clear(box);
+  $("regionalNote").textContent = "Sites other than " + i.sourceSite + ", " + state.sum.day.label;
+  state.res.receivers.forEach(site => {
+    const prof = C.hourlyProfile(state.ds, state.res, site, state.sum.day.dates);
+    const peak = prof.reduce((m, r) => Math.max(m, r.utilAfter || 0), 0);
+    const holder = h("div", { class: "chart" });
+    box.appendChild(h("div", {}, h("h3", { text: site + " (highest after: " + pct(peak) + ")" }), holder));
+    lineChart(holder, {
+      hours: prof.map(r => r.hour), shade: [i.recvStart, i.recvEnd], height: 260,
+      aria: site + " nurse demand before and after",
+      series: [{ values: prof.map(r => r.cap), color: COLORS.cap, dash: "7 5", width: 2 },
+        { values: prof.map(r => r.before), color: COLORS.before },
+        { values: prof.map(r => r.after), color: COLORS.after }],
+      tipLines: k => hourTip(site, prof[k])
+    });
+  });
+  if (!state.res.receivers.length) box.appendChild(h("p", { text: "There are no other sites in the data." }));
+}
+
+// ---------------------------------------------------------------------------
+// Compare
+// ---------------------------------------------------------------------------
+function renderCompare() {
+  const box = $("compare");
+  clear(box);
+  $("btnUnpin").hidden = !state.pinned;
+  const current = C.summaryRows(state.sum);
+  if (!state.pinned) {
+    box.appendChild(h("p", { class: "small muted", text: "Pin a scenario to compare it with the current settings. The table below will show both, figure by figure." }));
+    return;
+  }
+  const table = h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Summary figure" }),
+    h("th", { text: "Pinned scenario" }), h("th", { text: "Current scenario" }))));
+  const body = h("tbody");
+  body.appendChild(h("tr", {}, h("td", { text: "Settings" }), h("td", { text: state.pinned.settings }), h("td", { text: settingsText(state.inputs) })));
+  current.forEach((row, k) => {
+    const p = state.pinned.rows[k];
+    body.appendChild(h("tr", {}, h("td", { text: row.label }), h("td", { text: p.before + " → " + p.after }),
+      h("td", { text: row.before + " → " + row.after })));
+  });
+  table.appendChild(body);
+  box.appendChild(table);
+  box.appendChild(h("p", { class: "small muted", style: "margin-top:6px", text: "Each cell shows before → after. Peak figures use the day type selected when each scenario was pinned." }));
+}
+
+// ---------------------------------------------------------------------------
+// How this is calculated + worked example
+// ---------------------------------------------------------------------------
+function renderExplain() {
+  const i = state.inputs, box = $("explain");
+  clear(box);
+  const r = state.res;
+  const steps = [
+    ["Workload rules", "Each visit occupies a chair from its start time for its actual minutes. Chair minutes in an hour = the visit's minutes that fall inside that hour. Nurse minutes in an hour = the visit's nurse minutes × (its chair minutes in that hour ÷ its actual minutes), so nursing is spread evenly over the visit. Nurse capacity = nurses on shift × 60 × " + pctText(i.productiveShare) + " productive share. Utilization = nurse demand ÷ nurse capacity. Overload = nurse demand above capacity, in nurse-hours. Hourly figures cover opening hours only."],
+    ["Step 1. Payer rule", i.ruleOn ? "Every visit marked site_of_care_rule_applies = Y leaves hospital chairs at all sites. " + pctText(i.keptShare) + " of them are kept through our non-hospital channel and paid at " + pctText(i.nonHospRate) + "; the other " + pctText(1 - i.keptShare) + " go to the payer's vendor and earn $0. Their chair and nurse time leaves our sites, and they cannot also be part of the shift." : "Off. When on, visits marked site_of_care_rule_applies = Y leave hospital chairs at all sites; a share is kept through our non-hospital channel and the rest is lost to the payer's vendor."],
+    ["Step 2. Eligible visits", "Visits at " + i.sourceSite + " that start from " + hhmm(i.peakStart) + " up to " + hhmm(i.peakEnd) + ", of these types: " + typesText(i.visitTypes) + (i.useFlag ? ", and marked movable_candidate = Y." : " (the clinical flag is not used).") + " This gives " + C.fmtCount(state.sum.eligibleWeekly) + " eligible visits per week."],
+    ["Step 3. Who moves", pctText(i.acceptance) + " of each eligible visit moves. Moves are counted as fractions of visits, so there is no randomness. The moving part is split " + mixText(i.mix) + ". That is " + C.fmtCount(state.sum.movedWeekly) + " visits per week."],
+    ["Step 4. Where moved visits land", "Later the same day: their chair and nurse minutes are added to " + i.sourceSite + "'s hours from " + hhmm(i.peakEnd) + " to closing, in proportion to each hour's spare nurse capacity (capacity minus demand once the moved visits are taken out); if no hour has spare capacity they are spread evenly and a warning appears. Regional site: shared between " + (r.receivers.join(" and ") || "the other sites") + " and their hours from " + hhmm(i.recvStart) + " to " + hhmm(i.recvEnd) + ", in proportion to spare nurse capacity. Home: removed from all sites; home nurse-hours = moved nurse minutes × " + i.homeMultiplier.toFixed(1) + " ÷ 60."],
+    ["Step 5. Revenue", "Visits that stay and visits moved later the same day keep 100% of revenue_usd. Regional moves are paid at " + pctText(i.regionalRate) + ". Home visits and visits kept under the rule are paid at " + pctText(i.nonHospRate) + ". Visits lost to the payer's vendor earn $0. Payment discounts in the revenue bridge are the gaps between these rates and 100%."],
+    ["Step 6. Refill", "Freed capacity first removes overload. Only room created below 100% can take new patients. New room = the sum over " + i.sourceSite + "'s peak hours of [spare capacity after − spare capacity before], where spare capacity = max(0, capacity − demand). Added visits = new room × " + pctText(i.refillShare) + " ÷ " + C.fmtMinutes(r.refill.nursePerAdded) + " nurse minutes per added visit" + (r.refill.capOff ? ". There is no waitlist file, so there is no cap." : ", capped at the average waitlist of " + C.fmtCount(r.refill.capWeekly) + " patients per week.") + " Each added visit earns $" + Math.round(r.refill.revenuePerAdded).toLocaleString("en-US") + "." + (i.refillOnChart ? " The added visits' nurse time is shown in the \"after\" line." : "")],
+    ["Day types, weeks and years", "Charts and peak figures use the selected day type: \"Average <weekday>\" averages the four dates for that weekday, \"Average Mon–Thu\" the 16 Monday-to-Thursday dates, and \"Busiest day\" is the single date with the most baseline nurse demand in the peak window at the selected site. Weekly figures always use all " + state.ds.dates.length + " days: four-week totals ÷ " + state.ds.weeks + " weeks. Annual = weekly × " + i.weeksPerYear + " operating weeks."],
+    ["Simplifications", "Moved visits are added to the receiving hours as nurse and chair minutes, not rebooked as individual appointments with new start times. Chairs are not checked as a limit, because they are not the constraint. Moved nurse time can land in any hour up to closing (spare capacity is often largest in the last, lightly staffed hours), and is not checked against closing time. Patients who go home or leave under the rule are not tracked further. Nurse time that runs past closing (a few minutes in the sample) counts in totals but not in any hour. \"Peak nurse-hours freed\" is measured before any refill."]
+  ];
+  const list = h("ol");
+  steps.forEach(([title, text]) => list.appendChild(h("li", {}, h("strong", { text: title + ". " }), text)));
+  box.appendChild(list);
+}
+
+function renderWorked() {
+  const box = $("worked");
+  clear(box);
+  const i = state.inputs, site = i.viewSite, hr = state.selectedHour;
+  const ex = C.workedExample(state.ds, state.res, site, state.sum.day.dates, hr);
+  if (!ex) { box.appendChild(h("p", { text: "Click an hour in the chart to see its worked example." })); return; }
+  const r = ex.row, f = C.fmtMinutes;
+  box.appendChild(h("h3", { text: "Worked example: " + site + ", " + C.hourLabel(hr) + ", " + state.sum.day.label +
+    " (" + ex.days + (ex.days === 1 ? " date)" : " dates averaged)") }));
+  box.appendChild(h("p", { class: "small muted", text: "Click any hour in the hourly chart to change this example. Numbers are nurse minutes in this hour, averaged over the dates." }));
+  const list = h("ol", { class: "formula" });
+  const li = text => list.appendChild(h("li", { text }));
+  li("Nurse capacity = " + (Math.round(r.nurses * 10) / 10) + " nurses on shift × 60 minutes × " + pctText(ex.productiveShare) + " = " + f(r.cap) + " nurse minutes.");
+  if (ex.example) {
+    const v = ex.example.visit;
+    li("Example visit from the data: " + v.id + " on " + ex.example.date + ", " + C.VISIT_TYPE_LABELS[v.type] +
+      ", starts " + hhmm(v.start) + " and lasts " + v.actual + " minutes with " + v.nurse + " nurse minutes. " +
+      ex.example.chairMinutes + " of its minutes fall in this hour, so it adds " + v.nurse + " × " +
+      ex.example.chairMinutes + " ÷ " + v.actual + " = " + f(ex.example.nurseMinutesInHour) + " nurse minutes.");
+  }
+  li("Nurse demand before = the sum of every visit's nurse minutes in this hour = " + f(r.before) + " nurse minutes.");
+  li("Utilization before = " + f(r.before) + " ÷ " + f(r.cap) + " = " + C.fmtPct(r.utilBefore) +
+    ". Overload before = max(0, " + f(r.before) + " − " + f(r.cap) + ") = " + f(r.overloadBefore * 60) + " nurse minutes (" + C.fmtNurseHours(r.overloadBefore) + ").");
+  li("Changes: − " + f(r.rule) + " left under the payer rule; − " + f(r.out) + " moved out of the peak; + " + f(r.back) +
+    " put back (no place to go); + " + f(r.later) + " moved here later the same day; + " + f(r.regional) +
+    " received from " + i.sourceSite + "; + " + f(r.refill) + " new patients (refill" + (i.refillOnChart ? "" : ", not shown on the chart") + ").");
+  li("Nurse demand after = " + f(r.before) + " − " + f(r.rule) + " − " + f(r.out) + " + " + f(r.back) + " + " + f(r.later) +
+    " + " + f(r.regional) + " + " + f(r.refill) + " = " + f(r.after) + " nurse minutes.");
+  li("Utilization after = " + f(r.after) + " ÷ " + f(r.cap) + " = " + C.fmtPct(r.utilAfter) +
+    ". Overload after = " + f(r.overloadAfter * 60) + " nurse minutes (" + C.fmtNurseHours(r.overloadAfter) + ").");
+  if (site === state.res.src && state.res.peakHours.indexOf(hr) >= 0) {
+    li("New room for new patients = max(0, " + f(r.cap) + " − after) − max(0, " + f(r.cap) + " − before), averaged over the dates = " +
+      f(r.room) + " nurse minutes. Freed capacity first removes overload, so only room below 100% counts.");
+  }
+  box.appendChild(list);
+}
+
+// ---------------------------------------------------------------------------
+// Assumptions table
+// ---------------------------------------------------------------------------
+function renderAssumptions() {
+  const box = $("assumptions");
+  clear(box);
+  const defaults = C.defaultInputs(state.ds);
+  const table = h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Input" }),
+    h("th", { text: "Group" }), h("th", { text: "Current value" }), h("th", { text: "Default" }), h("th", { text: "Definition and why" }))));
+  const body = h("tbody");
+  INPUTS.forEach(d => {
+    const cur = d.show(state.inputs[d.key], state.inputs);
+    const def = d.show(defaults[d.key], defaults);
+    body.appendChild(h("tr", {}, h("td", { text: d.label }), h("td", { text: GROUPS.find(g => g.id === d.group).label }),
+      h("td", { text: cur, style: cur !== def ? "font-weight:600; color:var(--accent)" : "" }), h("td", { text: def }), h("td", { text: d.tip })));
+  });
+  table.appendChild(body);
+  box.appendChild(table);
+  box.appendChild(h("p", { class: "small muted", style: "margin-top:6px", text: "Values that differ from the default are shown in blue." }));
+}
+
+// ---------------------------------------------------------------------------
+// Loading your own data (read in the browser with FileReader; nothing is uploaded)
+// ---------------------------------------------------------------------------
+const loadState = { files: [], dataset: null, names: {} };
+
+function readFile(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ name: file.name, text: String(reader.result) });
+    reader.onerror = () => resolve({ name: file.name, text: null });
+    reader.readAsText(file);
+  });
+}
+
+async function handleFiles(fileList) {
+  const list = $("fileList"), summary = $("loadSummary");
+  clear(list); clear(summary);
+  loadState.dataset = null;
+  $("btnUseFiles").disabled = true;
+  const files = await Promise.all(Array.from(fileList).map(readFile));
+  const tables = { visits: null, staffing: null, sites: null, waitlist: null };
+  const names = {};
+  let anyErrors = false;
+  files.forEach(f => {
+    const card = h("div", { class: "file-card" });
+    card.appendChild(h("div", {}, h("strong", { text: f.name })));   // file name as text, never HTML
+    if (f.text === null) { card.appendChild(h("ul", { class: "error-list" }, h("li", { text: "This file could not be read." }))); anyErrors = true; list.appendChild(card); return; }
+    const parsed = C.parseCSV(f.text);
+    const kind = C.detectFileKind(parsed.header);
+    if (!kind) {
+      anyErrors = true;
+      card.appendChild(h("ul", { class: "error-list" }, h("li", {
+        text: "Not recognized. Its columns (" + (parsed.header.join(", ") || "none") + ") do not match the visits, staffing, sites or waitlist format." })));
+    } else if (tables[kind]) {
+      anyErrors = true;
+      card.appendChild(h("ul", { class: "error-list" }, h("li", { text: "A second " + C.FILE_LABELS[kind].toLowerCase() + " file. Choose only one of each." })));
+    } else {
+      const checked = C.validateFile(kind, parsed);
+      card.appendChild(h("div", { class: "small " + (checked.errors.length ? "" : "ok"),
+        text: C.FILE_LABELS[kind] + " file, " + parsed.rows.length + " row(s)" + (checked.errors.length ? ", " + checked.errorCount + " with problems:" : ", all rows valid.") }));
+      if (checked.errors.length) {
+        anyErrors = true;
+        card.appendChild(h("ul", { class: "error-list" }, checked.errors.map(e => h("li", { text: e }))));
+      }
+      tables[kind] = checked.rows;
+      names[kind] = f.name;
+    }
+    const preview = f.text.split(/\r?\n/).slice(0, 4).join("\n");
+    card.appendChild(h("pre", { text: preview }));                  // contents as text, never HTML
+    list.appendChild(card);
+  });
+  const missing = ["visits", "staffing", "sites"].filter(k => !tables[k]);
+  const messages = [];
+  if (missing.length) messages.push("Still needed: " + missing.map(k => C.FILE_LABELS[k].toLowerCase()).join(", ") + " file.");
+  if (!tables.waitlist && !missing.length) messages.push("No waitlist file: the refill cap will be turned off.");
+  if (!missing.length && !anyErrors) {
+    const built = C.buildDataset(tables, names.visits);
+    if (built.errors.length) { anyErrors = true; built.errors.forEach(e => messages.push(e)); }
+    else { loadState.dataset = built.dataset; loadState.names = names; }
+  }
+  messages.forEach(msg => summary.appendChild(h("p", { class: /cap will/.test(msg) ? "small muted" : "small error-list", style: "padding:0", text: msg })));
+  if (loadState.dataset) {
+    const d = loadState.dataset, plural = (n, word) => n.toLocaleString("en-US") + " " + word + (n === 1 ? "" : "s");
+    summary.appendChild(h("p", { class: "small ok", text: "Ready: " + plural(d.visits.length, "visit") + " over " +
+      plural(d.dates.length, "date") + " (" + plural(d.weeks, "week") + ") at " + plural(d.siteNames.length, "site") + "." }));
+    $("btnUseFiles").disabled = false;
+  } else if (anyErrors) {
+    summary.appendChild(h("p", { class: "small error-list", style: "padding:0", text: "Fix the problems above and choose the files again." }));
+  }
+}
+
+function useLoadedData() {
+  const ds = loadState.dataset;
+  if (!ds) return;
+  state.ds = ds;
+  state.isSample = false;
+  state.dataLabel = "Your data: " + loadState.names.visits + ", " + ds.visits.length.toLocaleString("en-US") + " visits";
+  state.notices = ds.hasWaitlist ? [] : ["No waitlist file was loaded, so the refill cap is off: new patient starts are not limited by a waitlist."];
+  state.inputs = C.defaultInputs(ds);
+  state.selectedHour = null;
+  state.pinned = null;
+  $("loadPanel").hidden = true;
+  renderBadge(); buildPanel(); update();
+}
+
+function setupLoadPanel() {
+  $("btnLoad").addEventListener("click", () => { $("loadPanel").hidden = !$("loadPanel").hidden; });
+  $("btnCancelLoad").addEventListener("click", () => { $("loadPanel").hidden = true; });
+  $("fileInput").addEventListener("change", e => { if (e.target.files.length) handleFiles(e.target.files); });
+  $("btnUseFiles").addEventListener("click", useLoadedData);
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+function start() {
+  buildHeader();
+  setupLoadPanel();
+  $("footer").textContent = "Synthetic sample data for a class demonstration. Not real patient or hospital data. " +
+    "All defaults are illustrative. This page runs entirely in your browser and sends nothing over the network.";
+  const built = C.datasetFromTexts({ visits: SAMPLE_DATA.visits.text, staffing: SAMPLE_DATA.staffing.text,
+    sites: SAMPLE_DATA.sites.text, waitlist: SAMPLE_DATA.waitlist.text }, SAMPLE_DATA.visits.fileName);
+  if (built.errors.length) {
+    $("warnings").appendChild(h("div", { class: "warning", text: "The sample data could not be read: " + built.errors.join(" ") }));
+    return;
+  }
+  state.ds = built.dataset;
+  state.isSample = true;
+  state.dataLabel = SAMPLE_BADGE;
+  state.inputs = C.defaultInputs(state.ds);
+  renderBadge();
+  buildPanel();
+  update();
+  let resizeTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(update, 150); });
+}
+start();
+</script>
+</body>
+</html>

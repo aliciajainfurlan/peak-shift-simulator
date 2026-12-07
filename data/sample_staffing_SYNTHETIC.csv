@@ -1,0 +1,166 @@
+site,weekday,hour,nurses_on_shift
+Main campus,Mon,07:00,6
+Main campus,Mon,08:00,14
+Main campus,Mon,09:00,22
+Main campus,Mon,10:00,26
+Main campus,Mon,11:00,30
+Main campus,Mon,12:00,30
+Main campus,Mon,13:00,26
+Main campus,Mon,14:00,22
+Main campus,Mon,15:00,18
+Main campus,Mon,16:00,12
+Main campus,Mon,17:00,8
+Main campus,Mon,18:00,5
+Main campus,Mon,19:00,4
+Main campus,Tue,07:00,6
+Main campus,Tue,08:00,14
+Main campus,Tue,09:00,22
+Main campus,Tue,10:00,26
+Main campus,Tue,11:00,30
+Main campus,Tue,12:00,30
+Main campus,Tue,13:00,26
+Main campus,Tue,14:00,22
+Main campus,Tue,15:00,18
+Main campus,Tue,16:00,12
+Main campus,Tue,17:00,8
+Main campus,Tue,18:00,5
+Main campus,Tue,19:00,4
+Main campus,Wed,07:00,6
+Main campus,Wed,08:00,14
+Main campus,Wed,09:00,22
+Main campus,Wed,10:00,26
+Main campus,Wed,11:00,30
+Main campus,Wed,12:00,30
+Main campus,Wed,13:00,26
+Main campus,Wed,14:00,22
+Main campus,Wed,15:00,18
+Main campus,Wed,16:00,12
+Main campus,Wed,17:00,8
+Main campus,Wed,18:00,5
+Main campus,Wed,19:00,4
+Main campus,Thu,07:00,6
+Main campus,Thu,08:00,14
+Main campus,Thu,09:00,22
+Main campus,Thu,10:00,26
+Main campus,Thu,11:00,30
+Main campus,Thu,12:00,30
+Main campus,Thu,13:00,26
+Main campus,Thu,14:00,22
+Main campus,Thu,15:00,18
+Main campus,Thu,16:00,12
+Main campus,Thu,17:00,8
+Main campus,Thu,18:00,5
+Main campus,Thu,19:00,4
+Main campus,Fri,07:00,6
+Main campus,Fri,08:00,14
+Main campus,Fri,09:00,22
+Main campus,Fri,10:00,26
+Main campus,Fri,11:00,30
+Main campus,Fri,12:00,30
+Main campus,Fri,13:00,26
+Main campus,Fri,14:00,22
+Main campus,Fri,15:00,18
+Main campus,Fri,16:00,12
+Main campus,Fri,17:00,8
+Main campus,Fri,18:00,5
+Main campus,Fri,19:00,4
+Regional site A,Mon,08:00,4
+Regional site A,Mon,09:00,7
+Regional site A,Mon,10:00,12
+Regional site A,Mon,11:00,15
+Regional site A,Mon,12:00,15
+Regional site A,Mon,13:00,14
+Regional site A,Mon,14:00,10
+Regional site A,Mon,15:00,7
+Regional site A,Mon,16:00,5
+Regional site A,Mon,17:00,3
+Regional site A,Tue,08:00,4
+Regional site A,Tue,09:00,7
+Regional site A,Tue,10:00,12
+Regional site A,Tue,11:00,15
+Regional site A,Tue,12:00,15
+Regional site A,Tue,13:00,14
+Regional site A,Tue,14:00,10
+Regional site A,Tue,15:00,7
+Regional site A,Tue,16:00,5
+Regional site A,Tue,17:00,3
+Regional site A,Wed,08:00,4
+Regional site A,Wed,09:00,7
+Regional site A,Wed,10:00,12
+Regional site A,Wed,11:00,15
+Regional site A,Wed,12:00,15
+Regional site A,Wed,13:00,14
+Regional site A,Wed,14:00,10
+Regional site A,Wed,15:00,7
+Regional site A,Wed,16:00,5
+Regional site A,Wed,17:00,3
+Regional site A,Thu,08:00,4
+Regional site A,Thu,09:00,7
+Regional site A,Thu,10:00,12
+Regional site A,Thu,11:00,15
+Regional site A,Thu,12:00,15
+Regional site A,Thu,13:00,14
+Regional site A,Thu,14:00,10
+Regional site A,Thu,15:00,7
+Regional site A,Thu,16:00,5
+Regional site A,Thu,17:00,3
+Regional site A,Fri,08:00,4
+Regional site A,Fri,09:00,7
+Regional site A,Fri,10:00,12
+Regional site A,Fri,11:00,15
+Regional site A,Fri,12:00,15
+Regional site A,Fri,13:00,14
+Regional site A,Fri,14:00,10
+Regional site A,Fri,15:00,7
+Regional site A,Fri,16:00,5
+Regional site A,Fri,17:00,3
+Regional site B,Mon,08:00,3
+Regional site B,Mon,09:00,5
+Regional site B,Mon,10:00,7
+Regional site B,Mon,11:00,8
+Regional site B,Mon,12:00,8
+Regional site B,Mon,13:00,8
+Regional site B,Mon,14:00,5
+Regional site B,Mon,15:00,4
+Regional site B,Mon,16:00,3
+Regional site B,Mon,17:00,2
+Regional site B,Tue,08:00,3
+Regional site B,Tue,09:00,5
+Regional site B,Tue,10:00,7
+Regional site B,Tue,11:00,8
+Regional site B,Tue,12:00,8
+Regional site B,Tue,13:00,8
+Regional site B,Tue,14:00,5
+Regional site B,Tue,15:00,4
+Regional site B,Tue,16:00,3
+Regional site B,Tue,17:00,2
+Regional site B,Wed,08:00,3
+Regional site B,Wed,09:00,5
+Regional site B,Wed,10:00,7
+Regional site B,Wed,11:00,8
+Regional site B,Wed,12:00,8
+Regional site B,Wed,13:00,8
+Regional site B,Wed,14:00,5
+Regional site B,Wed,15:00,4
+Regional site B,Wed,16:00,3
+Regional site B,Wed,17:00,2
+Regional site B,Thu,08:00,3
+Regional site B,Thu,09:00,5
+Regional site B,Thu,10:00,7
+Regional site B,Thu,11:00,8
+Regional site B,Thu,12:00,8
+Regional site B,Thu,13:00,8
+Regional site B,Thu,14:00,5
+Regional site B,Thu,15:00,4
+Regional site B,Thu,16:00,3
+Regional site B,Thu,17:00,2
+Regional site B,Fri,08:00,3
+Regional site B,Fri,09:00,5
+Regional site B,Fri,10:00,7
+Regional site B,Fri,11:00,8
+Regional site B,Fri,12:00,8
+Regional site B,Fri,13:00,8
+Regional site B,Fri,14:00,5
+Regional site B,Fri,15:00,4
+Regional site B,Fri,16:00,3
+Regional site B,Fri,17:00,2
