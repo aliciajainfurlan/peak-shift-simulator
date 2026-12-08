@@ -905,6 +905,59 @@
     };
   }
 
+  /**
+   * One plain-English sentence summing up the scenario, for the top of the
+   * page. Built from the same figures as the summary cards, rounded the same
+   * way, so the sentence and the cards always agree. Example:
+   * "Moving 60% of eligible visits cuts peak nurse utilization at Main campus
+   *  from 117% to 101% on an average Mon–Thu, frees 62.5 peak nurse-hours a week
+   *  and raises annual revenue by $305,000."
+   */
+  function headlineSentence(sum, inp) {
+    const site = inp.sourceSite;
+    // "Average Mon–Thu" -> "on an average Mon–Thu"; "Busiest day (...)" -> "on the busiest day (...)"
+    const label = sum.day.label;
+    const day = /^Average /.test(label) ? "on an average " + label.slice(8)
+      : "on the " + label.charAt(0).toLowerCase() + label.slice(1);
+    const moving = sum.movedWeekly > 1e-9;
+    const before = sum.peakUtil.before, after = sum.peakUtil.after;
+    const hasPeak = before !== null && after !== null;
+    const pb = hasPeak ? Math.round(before * 100) : null;
+    const pa = hasPeak ? Math.round(after * 100) : null;
+
+    // Nothing moves and no rule: say so plainly.
+    if (!moving && !inp.ruleOn) {
+      return "No visits move in this scenario" +
+        (sum.eligibleWeekly > 1e-9 ? "" : " (no visits match the settings under \"Which visits move\")") +
+        (hasPeak ? ", so peak nurse utilization at " + site + " stays at " + pb + "% " + day : "") + ".";
+    }
+
+    // Who does what
+    let lead;
+    const kept = fmtPct(inp.keptShare) + " kept in our non-hospital channel";
+    if (inp.ruleOn && moving) lead = "With the payer's site-of-care rule enforced (" + kept + "), moving " + fmtPct(inp.acceptance) + " of eligible visits";
+    else if (inp.ruleOn) lead = "Enforcing the payer's site-of-care rule (" + kept + ")";
+    else lead = "Moving " + fmtPct(inp.acceptance) + " of eligible visits";
+
+    // What changes
+    const parts = [];
+    if (hasPeak) {
+      if (pa < pb) parts.push("cuts peak nurse utilization at " + site + " from " + pb + "% to " + pa + "% " + day);
+      else if (pa > pb) parts.push("raises peak nurse utilization at " + site + " from " + pb + "% to " + pa + "% " + day);
+      else parts.push("leaves peak nurse utilization at " + site + " at " + pb + "% " + day);
+    }
+    const freed = Math.round(sum.freedWeekly * 10) / 10;
+    if (freed > 0) parts.push("frees " + fmtNurseHours(freed, false) + " peak nurse-hours a week");
+    const change = Math.round(sum.revenue.changeAnnual / 1000) * 1000;
+    if (change > 0) parts.push("raises annual revenue by " + fmtUSD(change));
+    else if (change < 0) parts.push("lowers annual revenue by " + fmtUSD(-change));
+    else parts.push("leaves annual revenue unchanged");
+
+    const joined = parts.length === 1 ? parts[0]
+      : parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1];
+    return lead + " " + joined + ".";
+  }
+
   /** The summary figures as a flat list, used by the compare table and the download. */
   function summaryRows(sum) {
     const reg = x => x ? fmtPct(x.value) + " (" + x.site + " " + toHHMM(x.hour * 60) + ")" : "–";
@@ -1001,6 +1054,6 @@
     parseCSV, detectFileKind, validateFile, buildDataset, datasetFromTexts,
     defaultInputs, presetInputs, rebalanceMix, peakWindowAverages, hoursInWindow,
     capacityMinutes, runScenario, afterDemand, dayTypeOptions, dayTypeDates,
-    hourlyProfile, weekdayHourGrid, summarize, summaryRows, workedExample, resultsCSV
+    hourlyProfile, weekdayHourGrid, summarize, summaryRows, headlineSentence, workedExample, resultsCSV
   };
 }));

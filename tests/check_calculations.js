@@ -302,5 +302,38 @@ console.log("\n(f) Bad files give clear errors, not crashes");
     r3.errors.some(e => /Staffing file/.test(e)), r3.errors.join(" | "));
 }
 
+// ===========================================================================
+console.log("\n(g) Plain-English summary sentence uses the live figures");
+{
+  const sentenceFor = changes => {
+    const inp = Object.assign(C.defaultInputs(ds), changes);
+    const s = C.summarize(ds, C.runScenario(ds, inp), inp.dayType, inp.viewSite);
+    return { text: C.headlineSentence(s, inp), s, inp };
+  };
+  const d = sentenceFor({});
+  console.log("  Default: " + d.text);
+  check("default sentence matches the cards exactly",
+    d.text === "Moving 60% of eligible visits cuts peak nurse utilization at Main campus from " +
+      C.fmtPct(d.s.peakUtil.before) + " to " + C.fmtPct(d.s.peakUtil.after) + " on an average Mon–Thu, frees " +
+      C.fmtNurseHours(d.s.freedWeekly, false) + " peak nurse-hours a week and raises annual revenue by " +
+      C.fmtUSD(d.s.revenue.changeAnnual) + ".");
+  const none = sentenceFor({ acceptance: 0 });
+  console.log("  No move: " + none.text);
+  check("no-move sentence says nothing moves", /^No visits move in this scenario, so peak nurse utilization at Main campus stays at 117% on an average Mon–Thu\.$/.test(none.text));
+  const ruleOnly = sentenceFor(C.presetInputs("ruleNoResponse", ds));
+  console.log("  Rule, no response: " + ruleOnly.text);
+  check("rule-only sentence names the rule and the revenue loss",
+    /^Enforcing the payer's site-of-care rule \(0% kept/.test(ruleOnly.text) &&
+    ruleOnly.text.indexOf("lowers annual revenue by " + C.fmtUSD(-ruleOnly.s.revenue.changeAnnual)) >= 0);
+  const both = sentenceFor(C.presetInputs("ruleKeepHalf", ds));
+  console.log("  Rule, keep half: " + both.text);
+  check("rule + shift sentence mentions both", /^With the payer's site-of-care rule enforced \(50% kept.*moving 60% of eligible visits/.test(both.text));
+  const busy = sentenceFor({ dayType: "busiest", acceptance: 0.9 });
+  console.log("  Busiest day: " + busy.text);
+  check("day type and acceptance follow the inputs", /moving|Moving 90%/.test(busy.text) && / on the busiest day \(Thursday 2027-03-04\), /.test(busy.text));
+  const empty = sentenceFor({ visitTypes: {} });
+  check("no eligible visits is explained", /no visits match the settings/.test(empty.text), empty.text);
+}
+
 console.log("\n" + passed + " passed, " + failed + " failed.");
 process.exit(failed ? 1 : 0);

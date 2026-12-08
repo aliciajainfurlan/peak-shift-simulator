@@ -113,6 +113,8 @@
     font-size: 14px; border-radius: 0 4px 4px 0; }
   .notice { background: var(--soft); border-left: 4px solid var(--before); padding: 8px 12px; margin: 6px 0;
     font-size: 14px; border-radius: 0 4px 4px 0; }
+  .headline { font-size: 17px; line-height: 1.45; margin: 0 0 12px; padding: 10px 14px;
+    border-left: 4px solid var(--accent); background: #f3f7fc; border-radius: 0 6px 6px 0; }
   .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
   .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; }
   .card.alert { border-color: var(--cap); }
@@ -195,6 +197,7 @@
       <button id="btnDownload" type="button">Download results</button>
     </div>
     <div class="warnings" id="warnings"></div>
+    <p class="headline" id="headline" aria-live="polite"></p>
     <div class="cards" id="cards"></div>
 
     <section class="block" id="secHourly">
@@ -702,6 +705,8 @@ function card(label, before, after, unit, note, opts) {
 
 function renderCards() {
   const s = state.sum, i = state.inputs, box = $("cards");
+  // One-sentence summary above the cards (same numbers as the cards)
+  $("headline").textContent = C.headlineSentence(s, i);
   clear(box);
   const win = hhmm(i.peakStart) + "–" + hhmm(i.peakEnd);
   box.appendChild(card("Highest hourly nurse utilization in the peak window, " + i.sourceSite,
