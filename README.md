@@ -14,9 +14,14 @@ two levers:
    payer's vendor.
 
 All sample data and default assumptions are invented, for illustration only.
-The organization name in the header is set by `ORG_NAME` at the top of
-`index.html` (here a fictional "Example Cancer Center"). The figures shown under
-it come from the synthetic sample data, not from any real organization.
+Student prototype built for Dana-Farber Cancer Institute by an MIT Sloan
+Healthcare Lab team. Not an official Dana-Farber tool. All data shown is
+synthetic: the sample data describes a fictional infusion network, not
+Dana-Farber's own sites, staffing or revenue.
+
+The organization name in the header is plain text set by `ORG_NAME` at the top
+of `index.html`. The blue and gold colors are inspired by the client's visual
+identity; no logo, wordmark, images or external fonts are used.
 
 ## Opening it online
 

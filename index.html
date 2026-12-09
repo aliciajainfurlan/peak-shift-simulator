@@ -4,40 +4,55 @@
 <meta charset="utf-8">
 <script>
   // ===== Organization name shown in the header. Change it here. =====
-  const ORG_NAME = "Example Cancer Center";
+  const ORG_NAME = "Dana-Farber Cancer Institute";
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- No network requests: the page may not fetch, post or open connections. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
 <title>Infusion peak-shift simulator</title>
 <style>
-  /* ---------- Colors used everywhere ---------- */
+  /* ---------- Colors used everywhere ----------
+     Blue and gold palette inspired by the client's visual identity (not
+     official brand values). Every text color below meets WCAG AA contrast
+     on the background it is used on. Chart meanings never change:
+     before = gray, after = bright blue, capacity / over capacity = red. */
   :root {
-    --accent: #1f5fa8;      /* the one accent color; also "after" */
-    --after: #1f5fa8;
+    --brand: #0b2d5b;       /* deep blue: header bar, headings, buttons */
+    --brand-dark: #071e3d;
+    --gold: #f2c14e;        /* sparing accent: never used as text color */
+    --gold-line: #e0a526;   /* gold stripe and borders */
+    --gold-soft: #fbefcf;   /* pale gold highlight behind dark text */
+    --accent: var(--brand);
+    --after: #1e6fd9;       /* "after" blue: brighter than the brand blue */
     --before: #8a9099;      /* "before" gray */
     --cap: #c62828;         /* capacity and over-capacity red */
     --text: #1d2228;
-    --muted: #59616b;
+    --muted: #565e68;
     --line: #dde1e6;
-    --soft: #f4f6f8;
+    --soft: #f3f5f8;        /* light gray panels */
     --warn-bg: #fdecea;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #fff; color: var(--text); font-size: 15px; line-height: 1.45;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   h1 { font-size: 24px; margin: 0; font-weight: 650; }
-  h2 { font-size: 19px; margin: 0 0 4px; font-weight: 650; }
-  h3 { font-size: 16px; margin: 0 0 6px; font-weight: 650; }
+  h2 { font-size: 19px; margin: 0 0 4px; font-weight: 650; color: var(--brand); }
+  h3 { font-size: 16px; margin: 0 0 6px; font-weight: 650; color: var(--brand); }
   p { margin: 0 0 8px; }
   button { font: inherit; font-size: 14px; border: 1px solid #b9c0c8; background: #fff; color: var(--text);
     border-radius: 6px; padding: 7px 12px; cursor: pointer; }
   button:hover { border-color: var(--accent); color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: #184d88; color: #fff; }
+  button.primary:hover { background: var(--brand-dark); color: #fff; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  /* Focus: a dark blue outline (high contrast) with a gold halo */
   button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, .info:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px; }
+    outline: 2px solid var(--brand); outline-offset: 2px; box-shadow: 0 0 0 5px var(--gold); }
+  header button:focus-visible, header summary:focus-visible {
+    outline: 3px solid var(--gold); outline-offset: 2px; box-shadow: none; }
+  /* Active scenario preset */
+  .toolbar button.active { background: var(--gold); border-color: var(--brand); color: var(--brand);
+    font-weight: 600; box-shadow: inset 0 0 0 1px var(--brand); }
   select, input[type=number] { font: inherit; font-size: 14px; padding: 5px 6px; border: 1px solid #b9c0c8;
     border-radius: 5px; background: #fff; color: var(--text); }
   .muted { color: var(--muted); }
@@ -45,21 +60,24 @@
   .tabular { font-variant-numeric: tabular-nums; }
 
   /* ---------- Header ---------- */
-  header { border-bottom: 1px solid var(--line); padding: 12px 24px 14px; }
+  header { background: var(--brand); color: #fff; border-bottom: 4px solid var(--gold-line); padding: 12px 24px 14px; }
   .head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .org { font-weight: 650; font-size: 16px; }
-  .org-sub { color: var(--muted); font-size: 14px; margin-left: 8px; }
+  .org-sub { color: #d3ddeb; font-size: 14px; margin-left: 8px; }
   .head-actions { display: flex; align-items: center; gap: 8px; }
-  .local-note { font-size: 14px; color: var(--muted); max-width: 220px; line-height: 1.25; }
+  .local-note { font-size: 14px; color: #d3ddeb; max-width: 220px; line-height: 1.25; }
+  header button, .menu summary { background: #fff; color: var(--brand); border-color: #fff; }
+  header button:hover, .menu summary:hover { background: var(--gold-soft); color: var(--brand); border-color: var(--gold); }
   .title-row { display: flex; align-items: center; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
-  .badge { font-size: 14px; padding: 4px 10px; border-radius: 14px; background: var(--soft);
-    border: 1px solid var(--line); color: var(--muted); }
-  .badge.user { background: #e9f0f9; border-color: #bcd0ea; color: #184d88; }
+  .badge { font-size: 14px; padding: 4px 10px; border-radius: 14px; background: #e6edf7;
+    border: 1px solid #c4d3e8; color: var(--brand); }
+  .badge.user { background: var(--gold-soft); border-color: var(--gold-line); color: var(--brand); }
   .menu { position: relative; }
   .menu summary { list-style: none; font-size: 14px; border: 1px solid #b9c0c8; border-radius: 6px;
     padding: 7px 12px; cursor: pointer; }
   .menu summary::-webkit-details-marker { display: none; }
-  .menu[open] summary { border-color: var(--accent); color: var(--accent); }
+  .menu[open] summary { background: var(--gold-soft); border-color: var(--gold); color: var(--brand); }
+  .menu-list button { color: var(--text); }
   .menu-list { position: absolute; right: 0; top: 40px; background: #fff; border: 1px solid var(--line);
     border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 6px; z-index: 30; width: 330px; }
   .menu-list button { display: block; width: 100%; text-align: left; border: none; padding: 7px 8px; }
@@ -77,12 +95,12 @@
   /* ---------- Page layout ---------- */
   .layout { display: grid; grid-template-columns: 350px minmax(0, 1fr); min-width: 1240px; }
   aside { border-right: 1px solid var(--line); padding: 12px 16px 40px; position: sticky; top: 0;
-    height: 100vh; overflow-y: auto; background: #fff; }
+    height: 100vh; overflow-y: auto; background: var(--soft); }
   main { padding: 16px 24px 60px; min-width: 0; }
 
   /* ---------- Left panel controls ---------- */
   details.group { border-bottom: 1px solid var(--line); padding: 8px 0; }
-  details.group > summary { font-weight: 650; cursor: pointer; padding: 4px 0; font-size: 15px; }
+  details.group > summary { font-weight: 650; cursor: pointer; padding: 4px 0; font-size: 15px; color: var(--brand); }
   .ctl { margin: 10px 0 12px; }
   .ctl-label { display: flex; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 4px; }
   .ctl-label .val { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -114,7 +132,7 @@
   .notice { background: var(--soft); border-left: 4px solid var(--before); padding: 8px 12px; margin: 6px 0;
     font-size: 14px; border-radius: 0 4px 4px 0; }
   .headline { font-size: 17px; line-height: 1.45; margin: 0 0 12px; padding: 10px 14px;
-    border-left: 4px solid var(--accent); background: #f3f7fc; border-radius: 0 6px 6px 0; }
+    border-left: 5px solid var(--gold-line); background: var(--soft); border-radius: 0 6px 6px 0; }
   .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
   .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; }
   .card.alert { border-color: var(--cap); }
@@ -145,10 +163,12 @@
   .explain ol { padding-left: 22px; margin: 6px 0; }
   .explain li { margin: 6px 0; }
   .worked { background: var(--soft); border-radius: 8px; padding: 12px 16px; margin-top: 10px; }
-  .worked.flash { outline: 2px solid var(--accent); }
+  .worked.flash { outline: 3px solid var(--gold-line); }
   .worked ol { margin: 6px 0 0; }
   .formula { font-variant-numeric: tabular-nums; }
-  footer { font-size: 14px; color: var(--muted); padding: 16px 0 0; }
+  footer { font-size: 14px; color: var(--muted); margin-top: 24px; padding: 14px 16px; background: var(--soft);
+    border-top: 3px solid var(--gold-line); border-radius: 0 0 6px 6px; }
+  footer .credit { color: var(--brand); font-weight: 600; margin-bottom: 4px; }
 </style>
 </head>
 <body>
@@ -302,8 +322,8 @@ if (!window.Calc || typeof SAMPLE_DATA === "undefined") {
  */
 const C = window.Calc;
 const NS = "http://www.w3.org/2000/svg";
-const COLORS = { before: "#8a9099", after: "#1f5fa8", cap: "#c62828", shade: "#eef2f7",
-  dest: { later: "#1f5fa8", regional: "#4f86c6", home: "#9dbbe3", ruleKept: "#7d8794", ruleLost: "#3b4048" } };
+const COLORS = { before: "#8a9099", after: "#1e6fd9", cap: "#c62828", shade: "#eef2f7",
+  dest: { later: "#1e6fd9", regional: "#5a93df", home: "#a7c6ee", ruleKept: "#7d8794", ruleLost: "#3b4048" } };
 const SAMPLE_BADGE = "Sample data: synthetic, for demonstration only. Not real patient or hospital data.";
 
 // ---------------------------------------------------------------------------
@@ -612,7 +632,7 @@ function buildHeader() {
   const bar = $("presetBar");
   const spacer = bar.querySelector(".spacer");
   Object.keys(C.PRESETS).forEach(name => {
-    bar.insertBefore(h("button", { type: "button", text: C.PRESETS[name].label,
+    bar.insertBefore(presetButtons[name] = h("button", { type: "button", text: C.PRESETS[name].label, "aria-pressed": "false",
       title: presetDescription(name),
       onclick: () => { state.inputs = C.presetInputs(name, state.ds, state.inputs); syncPanel(); scheduleUpdate(); } }), spacer);
   });
@@ -627,6 +647,17 @@ function buildHeader() {
     renderCompare();
   });
   $("btnUnpin").addEventListener("click", () => { state.pinned = null; renderCompare(); });
+}
+// Highlight (in gold) the preset whose settings match the current inputs, if any.
+const presetButtons = {};
+function renderPresetState() {
+  const strip = i => { const c = Object.assign({}, i); delete c.viewSite; delete c.dayType; return JSON.stringify(c); };
+  const now = strip(state.inputs);
+  Object.keys(presetButtons).forEach(name => {
+    const on = strip(C.presetInputs(name, state.ds, state.inputs)) === now;
+    presetButtons[name].classList.toggle("active", on);
+    presetButtons[name].setAttribute("aria-pressed", on ? "true" : "false");
+  });
 }
 function presetDescription(name) {
   return { base: "Rule off, every input at its default.",
@@ -676,7 +707,7 @@ function update() {
     const prof = C.hourlyProfile(state.ds, state.res, i.viewSite, state.sum.day.dates);
     state.selectedHour = prof.reduce((best, r) => (r.utilBefore || 0) > (best.utilBefore || 0) ? r : best, prof[0]).hour;
   }
-  renderWarnings(); renderCards(); renderHourly(); renderHeatmaps(); renderDestinations();
+  renderPresetState(); renderWarnings(); renderCards(); renderHourly(); renderHeatmaps(); renderDestinations();
   renderBridge(); renderRegional(); renderCompare(); renderExplain(); renderWorked(); renderAssumptions();
 }
 
@@ -1122,11 +1153,11 @@ function renderAssumptions() {
     const cur = d.show(state.inputs[d.key], state.inputs);
     const def = d.show(defaults[d.key], defaults);
     body.appendChild(h("tr", {}, h("td", { text: d.label }), h("td", { text: GROUPS.find(g => g.id === d.group).label }),
-      h("td", { text: cur, style: cur !== def ? "font-weight:600; color:var(--accent)" : "" }), h("td", { text: def }), h("td", { text: d.tip })));
+      h("td", { text: cur, style: cur !== def ? "font-weight:600; color:var(--brand); background:var(--gold-soft)" : "" }), h("td", { text: def }), h("td", { text: d.tip })));
   });
   table.appendChild(body);
   box.appendChild(table);
-  box.appendChild(h("p", { class: "small muted", style: "margin-top:6px", text: "Values that differ from the default are shown in blue." }));
+  box.appendChild(h("p", { class: "small muted", style: "margin-top:6px", text: "Values that differ from the default are highlighted." }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1227,8 +1258,10 @@ function setupLoadPanel() {
 function start() {
   buildHeader();
   setupLoadPanel();
-  $("footer").textContent = "Synthetic sample data for a class demonstration. Not real patient or hospital data. " +
-    "All defaults are illustrative. This page runs entirely in your browser and sends nothing over the network.";
+  const footer = $("footer");
+  footer.appendChild(h("div", { class: "credit", text: "Student prototype built for Dana-Farber Cancer Institute by an MIT Sloan Healthcare Lab team. Not an official Dana-Farber tool. All data shown is synthetic." }));
+  footer.appendChild(h("div", { text: "Synthetic sample data for a class demonstration. Not real patient or hospital data. " +
+    "All defaults are illustrative. This page runs entirely in your browser and sends nothing over the network." }));
   const built = C.datasetFromTexts({ visits: SAMPLE_DATA.visits.text, staffing: SAMPLE_DATA.staffing.text,
     sites: SAMPLE_DATA.sites.text, waitlist: SAMPLE_DATA.waitlist.text }, SAMPLE_DATA.visits.fileName);
   if (built.errors.length) {
